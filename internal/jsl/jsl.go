@@ -131,6 +131,27 @@ func (m *Module) CallInto(dst any, fn string, args ...any) error {
 	return json.Unmarshal(raw, dst)
 }
 
+// Run evaluates script in the module's own runtime, with the module's exports bound to the global
+// __L, and returns the completion value as JSON. It is for values that cannot cross as JSON on
+// the way in — the viewer's label table holds functions, and uiTemplates must call them.
+func (m *Module) Run(name, script string) (json.RawMessage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.rt.Set("__L", m.exports); err != nil {
+		return nil, err
+	}
+	v, err := m.rt.RunScript(name, script)
+	if err != nil {
+		return nil, fmt.Errorf("jsl: %s: %w", name, err)
+	}
+	stringify, _ := goja.AssertFunction(m.rt.Get("JSON").ToObject(m.rt).Get("stringify"))
+	out, err := stringify(goja.Undefined(), v)
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(out.String()), nil
+}
+
 // Eval runs a standalone script in a fresh runtime and returns its completion value as JSON.
 // translate reads the viewer's I18N table this way (the table is a JS object literal with
 // functions in it, not JSON).

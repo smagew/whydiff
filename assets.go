@@ -12,7 +12,7 @@ import (
 	"io/fs"
 )
 
-//go:embed templates/viewer.html templates/viewer-logic.mjs schema/review-map.schema.json
+//go:embed templates/viewer.html templates/viewer-logic.mjs schema/review-map.schema.json agents/translator.md
 var Files embed.FS
 
 //go:embed bundles
