@@ -29,11 +29,23 @@ help: ## show this help
 	@echo ""
 	@$(MAKE) --no-print-directory fixtures
 
-check: ## contract + viewer + manifest + version checks (no LLM)
+check: go-test ## contract + viewer + manifest + version checks (no LLM)
 	node scripts/validate.mjs $(EXAMPLE)
 	node scripts/check-version.mjs
 	npm test
 	claude plugin validate . --strict
+
+bundles: ## copy the browser bundles the Go binary embeds (mermaid, highlight.js) from node_modules
+	@test -f node_modules/mermaid/dist/mermaid.min.js || { echo "run npm ci first"; exit 1; }
+	cp node_modules/mermaid/dist/mermaid.min.js bundles/mermaid.min.js
+	cp node_modules/@highlightjs/cdn-assets/highlight.min.js bundles/highlight.min.js
+
+go-build: bundles ## build the whydiff binary into bin/
+	go build -trimpath -o bin/whydiff ./cmd/whydiff
+
+go-test: ## vet + test the Go side
+	go vet ./...
+	go test ./...
 
 coverage: ## run the suite under c8 and print scripts/ coverage (fails below the floor)
 	npm run coverage

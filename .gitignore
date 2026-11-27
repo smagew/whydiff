@@ -10,3 +10,6 @@ coverage/
 evals/results/
 test-results/
 playwright-report/
+bundles/*.js
+/bin/whydiff
+/bin/whydiff.exe
