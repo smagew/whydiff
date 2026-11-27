@@ -11,5 +11,5 @@ evals/results/
 test-results/
 playwright-report/
 bundles/*.js
-/bin/whydiff
-/bin/whydiff.exe
+/bin/whydiff-local
+/bin/whydiff-local.exe

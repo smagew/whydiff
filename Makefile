@@ -40,8 +40,8 @@ bundles: ## copy the browser bundles the Go binary embeds (mermaid, highlight.js
 	cp node_modules/mermaid/dist/mermaid.min.js bundles/mermaid.min.js
 	cp node_modules/@highlightjs/cdn-assets/highlight.min.js bundles/highlight.min.js
 
-go-build: bundles ## build the whydiff binary into bin/
-	go build -trimpath -o bin/whydiff ./cmd/whydiff
+go-build: bundles ## build the whydiff binary into bin/whydiff-local (the launcher bin/whydiff prefers it)
+	go build -trimpath -o bin/whydiff-local ./cmd/whydiff
 
 go-test: ## vet + test the Go side
 	go vet ./...
