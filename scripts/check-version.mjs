@@ -17,10 +17,13 @@ import { execFileSync } from 'node:child_process'
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const VERSION_FILES = ['.claude-plugin/plugin.json', 'package.json', '.claude-plugin/marketplace.json']
-// Paths whose contents end up in the assembled map / installed plugin. A change
-// here is user-facing and must ride a version bump. Dev tooling below is exempt.
-const WATCHED = ['templates/', 'agents/', 'skills/', 'schema/', 'hooks/', 'scripts/']
-const EXEMPT = ['scripts/version.mjs', 'scripts/check-version.mjs', 'scripts/release.mjs']
+// Paths whose contents end up in the assembled map, the installed plugin or the whydiff binary
+// (the launcher downloads the binary of the plugin's version, so a binary change without a bump
+// reaches nobody either). A change here is user-facing and must ride a version bump. Tests,
+// golden files and the desktop app (its own app-v* version) are exempt; scripts/ holds only
+// maintainer tooling now.
+const WATCHED = ['templates/', 'agents/', 'skills/', 'schema/', 'hooks/', 'bin/', 'cmd/', 'internal/', 'assets.go', 'go.mod', 'go.sum']
+const EXEMPT = (f) => f.startsWith('internal/desktop/') || f.endsWith('_test.go') || f.includes('/testdata/')
 
 const git = (...a) => { try { return execFileSync('git', a, { cwd: rootDir, encoding: 'utf8' }).trim() } catch { return null } }
 const verOf = (text) => (text?.match(/"version":\s*"(\d+\.\d+\.\d+)"/) || [])[1]
@@ -41,7 +44,7 @@ const baseSha = git('rev-parse', '--verify', '--quiet', base)
 const head = git('rev-parse', 'HEAD')
 if (baseSha && baseSha !== head) {
   const changed = (git('diff', '--name-only', `${base}...HEAD`) || '').split('\n').filter(Boolean)
-  const shipped = changed.filter(f => WATCHED.some(w => f.startsWith(w)) && !EXEMPT.includes(f))
+  const shipped = changed.filter(f => WATCHED.some(w => f === w || (w.endsWith('/') && f.startsWith(w))) && !EXEMPT(f))
   if (shipped.length) {
     const baseVer = verOf(git('show', `${base}:.claude-plugin/plugin.json`) || '')
     if (baseVer && baseVer === version) {
