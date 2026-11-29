@@ -37,7 +37,7 @@ Kinds and when to use them:
   no colours of any kind. The viewer paints these three classes from its own
   design tokens, so it follows the reader's palette and the diff-colour setting;
   a hex written here would compile into an inline `!important` style and pin the
-  diagram to one palette for good. assemble.mjs strips such lines if they appear.
+  diagram to one palette for good. whydiff assemble strips such lines if they appear.
 - `sequence` — data/requests cross service boundaries. `sequenceDiagram` with the
   real actors (user, services, DB, external APIs); use `alt/else` for branches.
 - `components` — where state lives / sources of truth changed. `flowchart LR`

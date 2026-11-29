@@ -62,7 +62,7 @@ These keys:
   one group.
 - `files`: object keyed by repo-relative path, each
   `{ "service", "role", "why", "fragAnchor"? }`.
-  Do NOT emit `add`, `del`, `isNew`, `frag` or `preview`. `merge.mjs` fills them —
+  Do NOT emit `add`, `del`, `isNew`, `frag` or `preview`. `whydiff merge` fills them —
   the counts from git, the code lines from the patch — and overwrites anything you
   put there. Copying source lines into JSON is the single most wasteful thing this
   pass can do: those bytes are already on disk, and generating them is what makes

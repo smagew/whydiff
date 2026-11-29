@@ -22,7 +22,7 @@ never claim more than you can show.
 append-only, and hand-editing it corrupts a record the reviewer relies on:
 
 ```bash
-R="node ${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs <repo>/.whydiff"
+R="${CLAUDE_PLUGIN_ROOT}/bin/whydiff review <repo>/.whydiff"
 $R                                     # where the review stands
 $R --next                              # the next task + the discussion behind it
 $R --thread <taskId>                   # a specific task + its discussion
@@ -37,7 +37,7 @@ Every write is validated by the journal, so a refused command means the record
 would have been wrong — read the message rather than working around it.
 
 If there is no journal, say so plainly: the queue is created by discussing a map in
-`scripts/serve.mjs` (Instruct / Options in the report's panel). Do not invent tasks.
+`whydiff serve` (Instruct / Options in the report's panel). Do not invent tasks.
 
 ## Loop
 
