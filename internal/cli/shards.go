@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Plans how to split the classifier pass across shards so the SLOWEST shard fits
 // a wall-clock budget.

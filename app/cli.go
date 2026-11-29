@@ -13,19 +13,18 @@ import (
 
 // runCLI is the executable acting as the `whydiff` CLI.
 func runCLI(args []string) int {
-	if cli.Dispatch != nil {
+	if len(args) == 0 || cli.Has(args[0]) {
 		return cli.Dispatch(args)
 	}
 	return runDevScripts(args)
 }
 
-// runDevScripts is the interim CLI while the Go port of the commands is landing
-// (internal/cli.Dispatch is still nil): it runs the matching Node script of a development
-// checkout — `run` → scripts/run.mjs, `serve` → scripts/serve.mjs, and so on — so the app can be
+// runDevScripts is the interim path for the commands not ported to Go yet (run, serve,
+// assemble): it runs the matching Node script of a development checkout, so the app can be
 // driven end to end today. It is development-only by construction: an installed app has no
 // checkout next to it, and says so.
 //
-// TODO(lead): delete this file's fallback once cli.Dispatch is set.
+// TODO: delete this fallback once run, serve and assemble are in internal/cli.
 func runDevScripts(args []string) int {
 	root := devCheckout()
 	script := ""

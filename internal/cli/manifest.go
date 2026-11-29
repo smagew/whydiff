@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Prints the deterministic diff manifest as JSON.
 //

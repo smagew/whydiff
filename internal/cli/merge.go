@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Merges the analysis passes' output files into review-map.json.
 //

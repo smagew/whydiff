@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Validates a review-map.json: structural integrity plus (with --repo) a
 // cross-check of the manifest against the real git diff.

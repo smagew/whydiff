@@ -1,4 +1,4 @@
-package main
+package cli
 
 // One-shot deterministic gather for a /whydiff run: create .whydiff/, log the
 // run_start and deterministic_done timing events, write manifest.json and

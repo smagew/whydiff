@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Timing instrumentation for the /whydiff pipeline.
 //
