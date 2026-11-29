@@ -163,6 +163,17 @@ future agents (and you) read this before touching the area.
 
 ## Generator (`scripts/`, `agents/`, `skills/`)
 
+- **The assemble/serve goldens embed the viewer.** `internal/assemble` and `internal/serve`
+  compare the Go output with goldens captured from the Node scripts, and those goldens contain
+  `templates/viewer.html`, `viewer-logic.mjs` and `storyboard-icons.json` (bundles and version
+  are masked). After editing any of them, re-run `node tools/golden/assemble.mjs` and
+  `node tools/golden/serve.mjs` (Node 17, the version the core goldens' JSON.parse messages come
+  from), or `go test` fails on a diff that is only the template. `WHYDIFF_PARITY=1 npm test`
+  also checks every map the JS suites assemble, byte for byte, against assemble.mjs.
+- **`make bundles` before building the binary.** `bundles/` is a directory, so before it was
+  `.PHONY` the target was silently "up to date" and a binary built without mermaid rendered
+  every diagram as source text. `tests/whydiff-bin.mjs` copies the bundles itself.
+
 - **`.whydiff/` outlives a run.** A map from yesterday sits there until it is overwritten, so
   "the file exists" proves nothing about this run. `run.mjs` checks the diff is non-empty
   before starting Claude and refuses a map whose mtime did not move. A clean working tree on

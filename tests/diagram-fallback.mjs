@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const rm = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-map.json'), 'utf8'))
@@ -23,7 +24,7 @@ rm.diagrams.unshift({ title: 'Deliberately broken', caption: 'x', mermaid: 'grap
 const work = mkdtempSync(join(tmpdir(), 'whydiff-dgfallback-'))
 const jsonPath = join(work, 'review-map.json'); writeFileSync(jsonPath, JSON.stringify(rm))
 const htmlPath = join(work, 'review-map.html')
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'inherit' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'inherit' })
 
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
 const browser = await chromium.launch()

@@ -13,13 +13,14 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const rm = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-map.json'), 'utf8'))
 for (const f of Object.values(rm.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-clip-'))
 writeFileSync(join(work, 'review-map.json'), JSON.stringify(rm))
-execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, 'review-map.json'), '--out', join(work, 'map.html')], { stdio: 'ignore' })
+assemble([join(work, 'review-map.json'), '--out', join(work, 'map.html')], { stdio: 'ignore' })
 const url = pathToFileURL(join(work, 'map.html')).href
 
 let failures = 0

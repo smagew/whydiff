@@ -1,0 +1,781 @@
+{
+  "lang": "de",
+  "strings": {
+    "[\"meta\",\"title\"]": {
+      "src": "Per-key API rate limiting",
+      "text": "«Per-key API rate limiting»"
+    },
+    "[\"intent\"]": {
+      "src": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+      "text": "«Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.»"
+    },
+    "[\"story\",0,\"label\"]": {
+      "src": "Goal",
+      "text": "«Goal»"
+    },
+    "[\"story\",2,\"label\"]": {
+      "src": "Step 1 · middleware",
+      "text": "«Step 1 · middleware»"
+    },
+    "[\"story\",4,\"label\"]": {
+      "src": "Consequence · Redis",
+      "text": "«Consequence · Redis»"
+    },
+    "[\"story\",6,\"label\"]": {
+      "src": "Consequence · config",
+      "text": "«Consequence · config»"
+    },
+    "[\"story\",8,\"label\"]": {
+      "src": "Confirmation",
+      "text": "«Confirmation»"
+    },
+    "[\"story\",0,\"text\"]": {
+      "src": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "text": "«Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.»"
+    },
+    "[\"story\",2,\"text\"]": {
+      "src": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "text": "«New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:»"
+    },
+    "[\"story\",4,\"text\"]": {
+      "src": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "text": "«Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.»"
+    },
+    "[\"story\",6,\"text\"]": {
+      "src": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "text": "«Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.»"
+    },
+    "[\"story\",8,\"text\"]": {
+      "src": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "text": "«12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.»"
+    },
+    "[\"story\",1,\"link\"]": {
+      "src": "a limiter needs a decision point on the request path — that is a middleware in this codebase",
+      "text": "«a limiter needs a decision point on the request path — that is a middleware in this codebase»"
+    },
+    "[\"story\",3,\"link\"]": {
+      "src": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load",
+      "text": "«counters must stay correct across instances — a naive GET+SET loses increments under concurrent load»"
+    },
+    "[\"story\",5,\"link\"]": {
+      "src": "limits differ per environment, so they come from config rather than constants",
+      "text": "«limits differ per environment, so they come from config rather than constants»"
+    },
+    "[\"story\",7,\"link\"]": {
+      "src": "fixing the behavior",
+      "text": "«fixing the behavior»"
+    },
+    "[\"groups\",0,\"name\"]": {
+      "src": "Decision record",
+      "text": "«Decision record»"
+    },
+    "[\"groups\",1,\"name\"]": {
+      "src": "Core: token bucket and the 429 path",
+      "text": "«Core: token bucket and the 429 path»"
+    },
+    "[\"groups\",2,\"name\"]": {
+      "src": "Redis: atomic counters",
+      "text": "«Redis: atomic counters»"
+    },
+    "[\"groups\",3,\"name\"]": {
+      "src": "Config & rollout",
+      "text": "«Config & rollout»"
+    },
+    "[\"groups\",4,\"name\"]": {
+      "src": "Behavior fixed by tests",
+      "text": "«Behavior fixed by tests»"
+    },
+    "[\"groups\",0,\"tag\"]": {
+      "src": "Context · read first",
+      "text": "«Context · read first»"
+    },
+    "[\"groups\",1,\"tag\"]": {
+      "src": "Cause · read carefully",
+      "text": "«Cause · read carefully»"
+    },
+    "[\"groups\",2,\"tag\"]": {
+      "src": "One pattern · verify atomicity",
+      "text": "«One pattern · verify atomicity»"
+    },
+    "[\"groups\",3,\"tag\"]": {
+      "src": "Ops · deploy checklist",
+      "text": "«Ops · deploy checklist»"
+    },
+    "[\"groups\",4,\"tag\"]": {
+      "src": "Tests · collapsed",
+      "text": "«Tests · collapsed»"
+    },
+    "[\"groups\",0,\"why\"]": {
+      "src": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "text": "«Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.»"
+    },
+    "[\"groups\",1,\"why\"]": {
+      "src": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "text": "«The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.»"
+    },
+    "[\"groups\",2,\"why\"]": {
+      "src": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "text": "«One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.»"
+    },
+    "[\"groups\",3,\"why\"]": {
+      "src": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "text": "«The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.»"
+    },
+    "[\"groups\",4,\"why\"]": {
+      "src": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "text": "«12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.»"
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"role\"]": {
+      "src": "new file — scope decisions",
+      "text": "«new file — scope decisions»"
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"role\"]": {
+      "src": "new file — the limiter",
+      "text": "«new file — the limiter»"
+    },
+    "[\"files\",\"src/routes/api.ts\",\"role\"]": {
+      "src": "wires the middleware",
+      "text": "«wires the middleware»"
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"role\"]": {
+      "src": "429 in the shared shape",
+      "text": "«429 in the shared shape»"
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"role\"]": {
+      "src": "atomic take-token helper",
+      "text": "«atomic take-token helper»"
+    },
+    "[\"files\",\"src/config.ts\",\"role\"]": {
+      "src": "limits from env",
+      "text": "«limits from env»"
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"role\"]": {
+      "src": "new file — 12 tests",
+      "text": "«new file — 12 tests»"
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"why\"]": {
+      "src": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "text": "«<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.»"
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "text": "«<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.»"
+    },
+    "[\"files\",\"src/routes/api.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "text": "«<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.»"
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "text": "«<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.»"
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "text": "«<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.»"
+    },
+    "[\"files\",\"src/config.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "text": "«<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.»"
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "text": "«<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.»"
+    },
+    "[\"edges\",0,2]": {
+      "src": "the /api/* group mounts the limiter after auth",
+      "text": "«the /api/* group mounts the limiter after auth»"
+    },
+    "[\"edges\",1,2]": {
+      "src": "bucket state lives in the atomic take-token counter",
+      "text": "«bucket state lives in the atomic take-token counter»"
+    },
+    "[\"edges\",2,2]": {
+      "src": "rpm and burst come from config, not constants",
+      "text": "«rpm and burst come from config, not constants»"
+    },
+    "[\"edges\",3,2]": {
+      "src": "the 429 renders through the shared error shape",
+      "text": "«the 429 renders through the shared error shape»"
+    },
+    "[\"edges\",4,2]": {
+      "src": "pins refill math and both outcomes",
+      "text": "«pins refill math and both outcomes»"
+    },
+    "[\"diagrams\",0,\"title\"]": {
+      "src": "Request path: before / after",
+      "text": "«Request path: before / after»"
+    },
+    "[\"diagrams\",1,\"title\"]": {
+      "src": "Where bucket state lives",
+      "text": "«Where bucket state lives»"
+    },
+    "[\"diagrams\",0,\"caption\"]": {
+      "src": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "text": "«Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.»"
+    },
+    "[\"diagrams\",1,\"caption\"]": {
+      "src": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "text": "«Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).»"
+    },
+    "[\"storyboard\",\"title\"]": {
+      "src": "How a request is limited now",
+      "text": "«How a request is limited now»"
+    },
+    "[\"storyboard\",\"caption\"]": {
+      "src": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+      "text": "«Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.»"
+    },
+    "[\"storyboard\",\"cards\",0,\"title\"]": {
+      "src": "API client",
+      "text": "«API client»"
+    },
+    "[\"storyboard\",\"cards\",1,\"title\"]": {
+      "src": "Rate limiter",
+      "text": "«Rate limiter»"
+    },
+    "[\"storyboard\",\"cards\",2,\"title\"]": {
+      "src": "Token bucket",
+      "text": "«Token bucket»"
+    },
+    "[\"storyboard\",\"cards\",3,\"title\"]": {
+      "src": "The endpoint",
+      "text": "«The endpoint»"
+    },
+    "[\"storyboard\",\"cards\",4,\"title\"]": {
+      "src": "429 answer",
+      "text": "«429 answer»"
+    },
+    "[\"storyboard\",\"cards\",0,\"text\"]": {
+      "src": "Calls a public /api endpoint with its API key.",
+      "text": "«Calls a public /api endpoint with its API key.»"
+    },
+    "[\"storyboard\",\"cards\",1,\"text\"]": {
+      "src": "Takes one token from this key's bucket before the request goes on.",
+      "text": "«Takes one token from this key's bucket before the request goes on.»"
+    },
+    "[\"storyboard\",\"cards\",2,\"text\"]": {
+      "src": "Counts what each key has left in Redis, refilled every minute.",
+      "text": "«Counts what each key has left in Redis, refilled every minute.»"
+    },
+    "[\"storyboard\",\"cards\",3,\"text\"]": {
+      "src": "Does the work as before, only when a token was left.",
+      "text": "«Does the work as before, only when a token was left.»"
+    },
+    "[\"storyboard\",\"cards\",4,\"text\"]": {
+      "src": "Tells the client to slow down and when to retry.",
+      "text": "«Tells the client to slow down and when to retry.»"
+    },
+    "[\"storyboard\",\"cards\",4,\"warning\"]": {
+      "src": "Fails open: if Redis is down every request passes unlimited.",
+      "text": "«Fails open: if Redis is down every request passes unlimited.»"
+    },
+    "[\"storyboard\",\"arrows\",0,\"label\"]": {
+      "src": "each request",
+      "text": "«each request»"
+    },
+    "[\"storyboard\",\"arrows\",1,\"label\"]": {
+      "src": "take a token",
+      "text": "«take a token»"
+    },
+    "[\"storyboard\",\"arrows\",2,\"label\"]": {
+      "src": "token left",
+      "text": "«token left»"
+    },
+    "[\"storyboard\",\"arrows\",3,\"label\"]": {
+      "src": "bucket empty",
+      "text": "«bucket empty»"
+    },
+    "[\"standards\",0,\"finding\"]": {
+      "src": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "text": "«The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.»"
+    },
+    "[\"standards\",1,\"finding\"]": {
+      "src": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "text": "«takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.»"
+    },
+    "[\"standards\",2,\"finding\"]": {
+      "src": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off).",
+      "text": "«Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off).»"
+    },
+    "[\"standards\",0,\"pattern\"]": {
+      "src": "config-first: all tunables live in src/config.ts",
+      "text": "«config-first: all tunables live in src/config.ts»"
+    },
+    "[\"tests\",\"summary\"]": {
+      "src": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+      "text": "«12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.»"
+    },
+    "[\"tests\",\"fixed\",0]": {
+      "src": "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "text": "«Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST»"
+    },
+    "[\"tests\",\"fixed\",1]": {
+      "src": "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "text": "«Throttled request → 429 with Retry-After and the standard { code, message } body»"
+    },
+    "[\"tests\",\"fixed\",2]": {
+      "src": "Per-key isolation: one client cannot drain another client's bucket",
+      "text": "«Per-key isolation: one client cannot drain another client's bucket»"
+    },
+    "[\"tests\",\"fixed\",3]": {
+      "src": "IP fallback is used when no API key header is present",
+      "text": "«IP fallback is used when no API key header is present»"
+    },
+    "[\"tests\",\"fixed\",4]": {
+      "src": "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)",
+      "text": "«RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)»"
+    },
+    "[\"tests\",\"gaps\",0]": {
+      "src": "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "text": "«Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)»"
+    },
+    "[\"tests\",\"gaps\",1]": {
+      "src": "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "text": "«Fail-open when Redis is down — the decision exists in docs, not in a test»"
+    },
+    "[\"tests\",\"gaps\",2]": {
+      "src": "Retry-After correctness across a window boundary (clock skew)",
+      "text": "«Retry-After correctness across a window boundary (clock skew)»"
+    },
+    "[\"ops\",\"env\",0,\"note\"]": {
+      "src": "requests per minute per key; unset = limiter off",
+      "text": "«requests per minute per key; unset = limiter off»"
+    },
+    "[\"ops\",\"env\",1,\"note\"]": {
+      "src": "bucket size; defaults to 10",
+      "text": "«bucket size; defaults to 10»"
+    },
+    "[\"ops\",\"deploy\",0]": {
+      "src": "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "text": "«Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var»"
+    },
+    "[\"ops\",\"deploy\",1]": {
+      "src": "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)",
+      "text": "«Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)»"
+    },
+    "[\"ops\",\"note\"]": {
+      "src": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape.",
+      "text": "«No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape.»"
+    },
+    "[\"blastRadius\",0,\"why\"]": {
+      "src": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service.",
+      "text": "«Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service.»"
+    },
+    "[\"blastRadius\",1,\"why\"]": {
+      "src": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit.",
+      "text": "«The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit.»"
+    },
+    "[\"blastRadius\",2,\"why\"]": {
+      "src": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it.",
+      "text": "«Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it.»"
+    },
+    "[\"diagrams\",0,\"mermaid\",2]": {
+      "src": "Request to /api/*",
+      "text": "«Request to /api/*»"
+    },
+    "[\"diagrams\",0,\"mermaid\",4]": {
+      "src": "Auth",
+      "text": "«Auth»"
+    },
+    "[\"diagrams\",0,\"mermaid\",7]": {
+      "src": "(before) straight to handler",
+      "text": "«(before) straight to handler»"
+    },
+    "[\"diagrams\",0,\"mermaid\",10]": {
+      "src": "Handler",
+      "text": "«Handler»"
+    },
+    "[\"diagrams\",0,\"mermaid\",13]": {
+      "src": "Tokens left<br/>in the bucket?",
+      "text": "«Tokens left<br/>in the bucket?»"
+    },
+    "[\"diagrams\",0,\"mermaid\",16]": {
+      "src": "yes",
+      "text": "«yes»"
+    },
+    "[\"diagrams\",0,\"mermaid\",19]": {
+      "src": "no",
+      "text": "«no»"
+    },
+    "[\"diagrams\",0,\"mermaid\",21]": {
+      "src": "429 Too Many Requests<br/>Retry-After + standard error body",
+      "text": "«429 Too Many Requests<br/>Retry-After + standard error body»"
+    },
+    "[\"diagrams\",1,\"mermaid\",2]": {
+      "src": "Redis",
+      "text": "«Redis»"
+    },
+    "[\"diagrams\",1,\"mermaid\",5]": {
+      "src": "rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script",
+      "text": "«rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script»"
+    },
+    "[\"diagrams\",1,\"mermaid\",9]": {
+      "src": "routes /api/*",
+      "text": "«routes /api/*»"
+    },
+    "[\"diagrams\",1,\"mermaid\",11]": {
+      "src": "rateLimit middleware",
+      "text": "«rateLimit middleware»"
+    },
+    "[\"diagrams\",1,\"mermaid\",14]": {
+      "src": "take token",
+      "text": "«take token»"
+    },
+    "[\"diagrams\",1,\"mermaid\",17]": {
+      "src": "config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off",
+      "text": "«config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off»"
+    },
+    "[\"diagrams\",1,\"mermaid\",20]": {
+      "src": "429 via shared shape",
+      "text": "«429 via shared shape»"
+    },
+    "[\"diagrams\",1,\"mermaid\",22]": {
+      "src": "errorHandler",
+      "text": "«errorHandler»"
+    }
+  },
+  "ui": {
+    "titlePrefix": "«Change map: »",
+    "statFiles": "«files ({0} mod. + {1} new)»",
+    "statLines": "«lines»",
+    "statGroups": "«cause groups»",
+    "statAttention": "«files need careful reading»",
+    "statEnv": "«env changes»",
+    "vShort.careful": "«{0} to read»",
+    "vShort.story": "«{0} on storyboard»",
+    "vShort.std": "«{0} standards»",
+    "vShort.gaps": "«{0} untested»",
+    "vShort.stories": "«{0} stories»",
+    "ctxCopyFull": "«Copy full path»",
+    "ctxCopyRel": "«Copy path»",
+    "ctxOpen": "«Open in editor»",
+    "ctxOpenNeedsLive": "«Opening a file needs the whydiff app, or the map served with whydiff serve.»",
+    "ctxOpenDeleted": "«This change deletes the file: there is nothing to open.»",
+    "ctxCopied": "«Copied {0}»",
+    "ctxCopyFailed": "«Could not copy: the browser refused the clipboard»",
+    "ctxOpening": "«Opening {0}»",
+    "ctxOpenFailed": "«Could not open the file»",
+    "refVs": "«vs {0}»",
+    "refDirty": "«uncommitted»",
+    "refDirtyTitle": "«The working tree: changes not committed yet»",
+    "vTitle": "«Check»",
+    "navResize": "«Resize the file list»",
+    "helpShort": "«Help»",
+    "sbWideShort": "«Wider»",
+    "sbNarrowShort": "«Narrow side bar»",
+    "sbExpand": "«Show names beside icons»",
+    "sbCollapse": "«Narrow side bar»",
+    "vCareful": "«{0} files to read carefully»",
+    "vCareful#one": "«{0} file to read carefully»",
+    "vStory": "«{0} problems on the storyboard»",
+    "vStory#one": "«{0} problem on the storyboard»",
+    "vStd": "«{0} standards warnings»",
+    "vStd#one": "«{0} standards warning»",
+    "vGaps": "«{0} cases without tests»",
+    "vGaps#one": "«{0} case without a test»",
+    "vStories": "«{0} user stories not delivered»",
+    "vStories#one": "«{0} user story not delivered»",
+    "consistency": "«Manifest entries missing a description on the map: »",
+    "tabs.story": "«Summary»",
+    "tabs.tasks": "«Review»",
+    "tabs.stories": "«User stories»",
+    "tabs.diagrams": "«Diagrams»",
+    "tabs.standards": "«Standards»",
+    "tabs.tests": "«Tests»",
+    "tabs.ops": "«Ops & risks»",
+    "tabs.files": "«Files»",
+    "tasksHint": "«What is still unsettled about this change: work you agreed to, plans you turned down, questions nobody has answered, and problems the map found that nobody has decided about. Nothing here runs on its own.»",
+    "reviewOpen": "«Review»",
+    "reviewBack": "«Report»",
+    "reviewTitle": "«Everything still unsettled about this change»",
+    "reviewOpenTitle": "«Leave the report and open the review: agreed work, turned-down plans, open questions, undecided findings»",
+    "tasksDone": "«Already decided ({0})»",
+    "tasksBlocking": "«blocking {0}»",
+    "tasksNothingBlocking": "«nothing blocking»",
+    "tasksCount.proposed": "«proposed {0}»",
+    "tasksCount.done": "«done {0}»",
+    "tasksCount.verified": "«verified {0}»",
+    "tasksCount.declined": "«declined {0}»",
+    "tasksEmpty": "«Nothing has been asked or agreed on this map yet.»",
+    "tasksOpenThread": "«open the thread»",
+    "tasksDecline": "«decline»",
+    "tasksReopen": "«reopen»",
+    "tasksDeclineWhy": "«why not?»",
+    "tasksDeclineDo": "«decline»",
+    "tasksDecided": "«decided {0}/{1}»",
+    "tasksUndecided": "«Not decided yet»",
+    "tasksUndecidedWhy": "«problems the map reported that nobody has answered, agreed or waved off. Open one and ask for options.»",
+    "tasksWork": "«Do it in a worktree»",
+    "tasksWorking": "«working in a worktree…»",
+    "tasksWorkOff": "«Start the server with --work to let a task be worked here»",
+    "tasksWorkEmpty": "«The run produced no changes — the task is open again.»",
+    "tasksWorkFailed": "«Could not work this task»",
+    "tasksPatch": "«{0} files changed — the patch is not in your tree yet»",
+    "tasksPatch#one": "«{0} file changed — the patch is not in your tree yet»",
+    "tasksApply": "«Apply to the working tree»",
+    "tasksApplied": "«This patch is in your working tree»",
+    "tasksApplyFailed": "«Could not apply»",
+    "tasksMovedOn": "«The tree changed since this was worked, so the patch no longer fits.»",
+    "tasksRerun": "«Re-run to rebase»",
+    "tasksAlreadyApplied": "«This patch is already in your working tree.»",
+    "tasksShowPatch": "«show the patch»",
+    "tasksHidePatch": "«hide the patch»",
+    "tasksCopy": "«Copy the queue as a prompt»",
+    "tasksCopied": "«copied — paste it into your Claude Code session»",
+    "tasksCopyNothing": "«nothing agreed to copy yet»",
+    "storyStatus.delivered": "«delivered»",
+    "storyStatus.partial": "«partial»",
+    "storyStatus.broken": "«broken»",
+    "storyStatus.regressed": "«regressed»",
+    "storyStatusHint.delivered": "«The change delivers this story — the behaviour works as described.»",
+    "storyStatusHint.partial": "«Partly delivered: some of this story works, some of it does not yet.»",
+    "storyStatusHint.broken": "«Not delivered: the code does not do what the story describes.»",
+    "storyStatusHint.regressed": "«A regression — this used to work, and this change breaks it. The worst case.»",
+    "storyCovered": "«test pins this down»",
+    "storyUncovered": "«no test»",
+    "storiesNone": "«No outside-visible behavior changed by this diff»",
+    "generate": "«Generate»",
+    "generating": "«Generating…»",
+    "generateFailed": "«Generation failed»",
+    "generateStatic": "«Not in this export — re-run whydiff with a full report to include it.»",
+    "blastLazy": "«Not generated yet — comes with the Standards pass.»",
+    "lazy.story.title": "«The summary is not written yet»",
+    "lazy.story.act": "«Write the summary»",
+    "lazy.story.what": "«The change told as a causal chain: what it does and why, step by step, in plain language.»",
+    "lazy.stories.title": "«User stories are not built yet»",
+    "lazy.stories.act": "«Build user stories»",
+    "lazy.stories.what": "«What changed for each person or system that uses this code, with a verdict on whether the code delivers it.»",
+    "lazy.standards.title": "«Standards are not checked yet»",
+    "lazy.standards.act": "«Check standards»",
+    "lazy.standards.what": "«The change checked against this project’s own conventions, plus the code outside the diff that depends on it.»",
+    "lazy.tests.title": "«Tests are not analysed yet»",
+    "lazy.tests.act": "«Analyse tests»",
+    "lazy.tests.what": "«What the tests now pin down and, more usefully, what this change leaves uncovered.»",
+    "lazyCost": "«About a minute, one more analysis pass.»",
+    "lazyStaticTitle": "«{0}: not in this export»",
+    "lazyStaticHow": "«Run /whydiff with a full report, or open this map in the whydiff app, which can build it.»",
+    "storyboardTitle": "«How it works now»",
+    "sbTag.added": "«new»",
+    "sbTag.changed": "«changed»",
+    "sbTag.removed": "«removed»",
+    "sev.warn": "«⚠ Important»",
+    "sev.info": "«Note»",
+    "sev.ok": "«✓ Holds»",
+    "rule": "«rule»",
+    "lgWarn": "«a problem to look at»",
+    "lgClick": "«Click a card to open its code.»",
+    "lgNodes": "«Drawn only where a flow changed. Click a node to open its file.»",
+    "sbLegend": "«Cards are the parts of the story; a tag says what this change did to each. ⚠ marks a problem to look at. Click a card to open its code.»",
+    "diagramsHint": "«A node is marked the way a diff line is: added takes the fill, removed the dashed outline, changed a heavier edge. Diagrams exist only where a control or data flow changed. Nodes tied to a changed file are clickable — details open in the inspector.»",
+    "diagramsEmpty": "«No diagrams: this change altered no control or data flow, so there is nothing to draw. See the Code map for the files it touched.»",
+    "fixedTitle": "«Fixed by tests»",
+    "gapsTitle": "«Not covered»",
+    "envTitle": "«Env vars»",
+    "migrTitle": "«Migrations»",
+    "deployTitle": "«Deploy»",
+    "envNone": "«No env changes»",
+    "migrNone": "«No migrations»",
+    "envStatus.added": "«added»",
+    "envStatus.removed": "«removed»",
+    "envStatus.changed": "«changed»",
+    "blastTitle": "«Blast radius — depends on the change but is not in the diff»",
+    "blastHint": "«These files did not change; look here if something goes wrong.»",
+    "edgesToggle": "«show all links»",
+    "filesHint": "«hover or select a file to highlight its links · chevron collapses a group»",
+    "groupHint": "«{0} files»",
+    "groupHint#one": "«{0} file»",
+    "manifestSummary": "«All diff files: {0} of {0} on the map»",
+    "manifestSummary#one": "«All diff files: {0} of 1 on the map»",
+    "newMark": "«· new»",
+    "fileStatus.added": "«Added»",
+    "fileStatus.modified": "«Modified»",
+    "fileStatus.deleted": "«Deleted»",
+    "fileStatus.renamed": "«Renamed»",
+    "renamedFrom": "«from {0}»",
+    "relsTitle": "«Links»",
+    "back": "«Back»",
+    "openFull": "«Open full file»",
+    "fragment": "«fragment»",
+    "close": "«Close»",
+    "edgeMore": "«more»",
+    "edgeLess": "«less»",
+    "asideHide": "«Collapse panel — free up reading width»",
+    "asideShow": "«Overview»",
+    "jumpToGroup": "«Jump to this group on the Files tab»",
+    "jumpToFile": "«Jump to this file on the Code map»",
+    "viewChange": "«view»",
+    "viewChangeTitle": "«Show the change with its explanation»",
+    "callGraphTab": "«Call graph»",
+    "callGraphEmpty": "«This change has no tracked connections between files.»",
+    "fold": "«Collapse/expand: {0}»",
+    "overviewTag": "«Overview»",
+    "filesListTab": "«Files list»",
+    "overviewTitle": "«How to read this map»",
+    "overviewBody": "«The <b>Logic</b> tab reads top to bottom: each block exists <i>because of</i> the previous one. Click any file on any tab — details and code appear in the inspector. Groups are reviewer roles:»",
+    "helpLink": "«how to read this map»",
+    "scopeTitle": "«Highlight only \"{0}\" files on the Files tab»",
+    "dgFullscreen": "«Fullscreen (Esc to exit)»",
+    "dgNewWindow": "«Open in a new window»",
+    "completeness": "«Completeness: {0} of {0} diff files described (Files tab).»",
+    "completeness#one": "«Completeness: {0} of 1 diff files described (Files tab).»",
+    "roles.read": "«read carefully»",
+    "roles.verify-pattern": "«verify one pattern and list completeness»",
+    "roles.context": "«context, read first»",
+    "roles.ops": "«deploy checklist»",
+    "roles.spec": "«specification on demand»",
+    "roles.plumbing": "«mechanics»",
+    "askTitle": "«Ask about this»",
+    "askBadge": "«ask»",
+    "askAbout": "«Ask a question about this»",
+    "askOpenThread": "«{0} notes here — open the thread»",
+    "askOpenThread#one": "«{0} note here — open the thread»",
+    "askPlaceholder": "«What do you want to know about the selected part?»",
+    "askHint": "«Enter to send, Shift+Enter for a newline · answers are saved next to the map»",
+    "askSend": "«Ask»",
+    "askThinking": "«asking Claude…»",
+    "askFailed": "«Could not answer»",
+    "askAboutSelection": "«Ask about this text»",
+    "askAboutDiagram": "«Ask about this whole diagram (click a block, or drag a region, for part of it)»",
+    "dgBadgeChat": "«A discussion is pinned here — open it»",
+    "dgBadgeNote": "«A note is pinned here — open it»",
+    "dgRegionArea": "«selected area»",
+    "printQuestionsTitle": "«Questions»",
+    "printNoteLabel": "«Note»",
+    "printQLink": "«question»",
+    "printBtn": "«PDF»",
+    "printTitle": "«Export this tab as a PDF»",
+    "pdfAppOnly": "«PDF export — notes as real PDF comments — is in the desktop app»",
+    "pdfPopMsg": "«Export to PDF, with your notes as real clickable PDF comments, lives in the whydiff desktop app.»",
+    "getApp": "«Download the desktop app»",
+    "allReleases": "«All versions»",
+    "dgBrokenMsg": "«This diagram couldn't be drawn — the generated diagram source is invalid.»",
+    "dgBrokenSource": "«Show diagram source»",
+    "dgBrokenCopy": "«Copy source»",
+    "dgBrokenRegen": "«Regenerate diagrams»",
+    "dgRegenRunning": "«Regenerating…»",
+    "copied": "«Copied»",
+    "askSelected": "«Ask about these blocks»",
+    "askClear": "«clear»",
+    "askPickedN": "«{0} blocks selected»",
+    "askPickedN#one": "«{0} block selected»",
+    "askInspector": "«◧ file»",
+    "askShowInspector": "«Hand the column back to the file inspector»",
+    "askTrace": "«{0} steps — show what it did»",
+    "askTrace#one": "«{0} step — show what it did»",
+    "askWorking": "«working… {0} steps»",
+    "askWorking#one": "«working… {0} step»",
+    "askLostAnchor": "«its place in the report is gone»",
+    "staleTag": "«stale»",
+    "staleWhy": "«the report was regenerated and this place is gone — the discussion is kept»",
+    "askOnThisTab": "«{0} notes on this tab»",
+    "askOnThisTab#one": "«{0} note on this tab»",
+    "modeAsk": "«Ask»",
+    "modeInstruct": "«Instruct»",
+    "modePropose": "«Options»",
+    "modeNote": "«Note»",
+    "modeNoteTitle": "«Pin a note on this place — for the review, no model involved»",
+    "notePlaceholder": "«A note to pin here…»",
+    "noteHint": "«Enter to pin · a remark saved on this place, no model»",
+    "noteSend": "«Add note»",
+    "noteFailed": "«Could not save the note»",
+    "modeAskTitle": "«Ask a question about this place»",
+    "modeInstructTitle": "«Say what should change here — Claude plans it, nothing is edited»",
+    "modeProposeTitle": "«Ask for ways to deal with this finding — two or three, differing in kind»",
+    "modeProposeOff": "«Options are only offered for a problem the map found: a standards finding, a test gap, or a story that is not delivered»",
+    "proposeHint": "«the finding itself is the question — nothing to type»",
+    "proposeAsked": "«Options for this finding»",
+    "proposeSend": "«Offer options»",
+    "proposeThinking": "«weighing options…»",
+    "proposeFailed": "«Could not offer options»",
+    "variantKind.local": "«point fix»",
+    "variantKind.root": "«at the root»",
+    "variantKind.document": "«pin it instead»",
+    "variantCost": "«cost»",
+    "variantRisk": "«risk»",
+    "variantBlast": "«reaches»",
+    "variantChoose": "«Choose this»",
+    "proposeNoFix": "«No fix needed»",
+    "instructPlaceholder": "«What should change here?»",
+    "instructHint": "«Enter to send · a plan you approve — nothing is edited»",
+    "instructSend": "«Plan it»",
+    "instructThinking": "«planning…»",
+    "instructFailed": "«Could not plan this»",
+    "planSpec": "«What will change»",
+    "planAcceptance": "«Proved done by»",
+    "planFiles": "«Files»",
+    "planRisks": "«Could break»",
+    "planQuestions": "«Needs an answer first»",
+    "planAgree": "«Agree — open the task»",
+    "planNotNow": "«Not now»",
+    "makeTask": "«Make this a task»",
+    "taskCreate": "«Open the task»",
+    "taskCancel": "«cancel»",
+    "taskSpecLabel": "«What must change»",
+    "taskSpecHint": "«what must change here?»",
+    "taskAccLabel": "«Proved done by»",
+    "accKind.manual": "«the reviewer checks it»",
+    "accKind.test": "«a test»",
+    "accKind.story": "«a user story flips to delivered»",
+    "accKind.finding": "«a finding disappears»",
+    "accHint.manual": "«what the reviewer must check»",
+    "accHint.test": "«the test name»",
+    "accHint.story": "«the story key, e.g. story:0»",
+    "accHint.finding": "«the finding key, e.g. finding:1»",
+    "planDeclined": "«Plan not taken up.»",
+    "taskState.proposed": "«proposed»",
+    "taskState.open": "«to do»",
+    "taskState.in_progress": "«in progress»",
+    "taskState.done": "«done»",
+    "taskState.verified": "«verified»",
+    "taskState.declined": "«declined»",
+    "taskOpened": "«task»",
+    "taskNothingRuns": "«nothing runs on its own — the work happens in your Claude Code session»",
+    "acc.test": "«test {0}»",
+    "acc.story": "«story {0} becomes delivered»",
+    "acc.finding": "«finding {0} disappears»",
+    "acc.manual": "«{0}»",
+    "keyMove": "«move»",
+    "keyFile": "«file»",
+    "keySeen": "«mark read»",
+    "keyAll": "«all keys»",
+    "keyMoveLong": "«Step through this tab»",
+    "keyFileLong": "«Next / previous file»",
+    "keySeenLong": "«Mark the open file read»",
+    "keyThread": "«Jump to the first question»",
+    "keyFocus": "«Focus mode — hide both rails»",
+    "keyTopBottom": "«Top / bottom»",
+    "keyTab": "«Switch tab»",
+    "keyPalette": "«Next palette»",
+    "keyApprove": "«Mark every file read»",
+    "keySheet": "«This sheet»",
+    "keyClose": "«Close»",
+    "seenYes": "«read»",
+    "seenNo": "«mark read»",
+    "seenTitle": "«Mark this file read; it survives a reload»",
+    "readProgress": "«{0} of {1} files read»",
+    "groupProgress": "«{0}/{1} read»",
+    "groupMarkRead": "«Mark all files in this group read»",
+    "groupMarkUnread": "«Mark all files in this group unread»",
+    "groupFocus": "«Focus this group — hide the rest (Esc to exit)»",
+    "setPalette": "«Palette»",
+    "setDiff": "«Diff colours»",
+    "langBtn": "«Language»",
+    "langHead": "«Report language»",
+    "langOriginal": "«original»",
+    "langTranslation": "«translation»",
+    "langTranslateTo": "«Translate to»",
+    "langTranslate": "«Translate»",
+    "langUpdate": "«Update»",
+    "langTranslating": "«Translating…»",
+    "langEstimate": "«{0} strings, about {1}k tokens on Sonnet. Nothing runs until you click Translate.»",
+    "langStale": "«{0} strings are new since this translation and show in the original.»",
+    "langStale#one": "«{0} string is new since this translation and shows in the original.»",
+    "langProgress": "«Translating: {0} of {1} batches»",
+    "langUpToDate": "«This translation is complete.»",
+    "langFailed": "«Translation failed»",
+    "langNeedsLive": "«Translating needs the whydiff app, or the map served with whydiff serve. Translations made there travel inside this file.»",
+    "diffPal.quiet": "«one hue»",
+    "diffPal.safe": "«colourblind-safe»",
+    "diffPal.classic": "«classic»"
+  }
+}

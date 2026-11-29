@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -28,7 +29,7 @@ const rm = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-
 for (const f of Object.values(rm.files)) delete f.embedFull
 const jsonPath = join(work, 'm.json'); const htmlPath = join(work, 'm.html')
 writeFileSync(jsonPath, JSON.stringify(rm))
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'pipe' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'pipe' })
 
 const browser = await chromium.launch()
 // Three widths: the labels are placed from live rects, so the overlaps differ per width and

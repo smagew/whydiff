@@ -1,0 +1,7 @@
+{
+ "status": 0,
+ "crash": false,
+ "stdout": "OK: out.html (4178 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
+ "stderr": "warning: skipped translation es.json (Unexpected end of JSON input)\n",
+ "html": true
+}

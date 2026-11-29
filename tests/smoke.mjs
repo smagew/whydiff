@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const examplePath = join(root, 'examples', 'rate-limit', 'review-map.json')
@@ -26,7 +27,7 @@ const jsonPath = join(work, 'review-map.json')
 const htmlPath = join(work, 'review-map.html')
 writeFileSync(jsonPath, JSON.stringify(rm))
 
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'inherit' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'inherit' })
 
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1) }
 const browser = await chromium.launch()
@@ -118,7 +119,7 @@ const withStories = {
 const storiesHtml = join(work, 'review-map-stories.html')
 const storiesJson = join(work, 'review-map-stories.json')
 writeFileSync(storiesJson, JSON.stringify(withStories))
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), storiesJson, '--out', storiesHtml], { stdio: 'inherit' })
+assemble([storiesJson, '--out', storiesHtml], { stdio: 'inherit' })
 
 const page2 = await browser.newPage()
 const errors2 = []

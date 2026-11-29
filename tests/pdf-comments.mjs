@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { annotatePdf, readComments } from '../app/src/main/pdf-annotate.mjs'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -41,7 +42,7 @@ writeFileSync(join(work, 'review.log.jsonl'), [
 ].join('\n') + '\n')
 
 const html = join(work, 'review-map.html')
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), join(work, 'review-map.json'), '--journal', work, '--out', html], { stdio: 'inherit' })
+assemble([join(work, 'review-map.json'), '--journal', work, '--out', html], { stdio: 'inherit' })
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } })

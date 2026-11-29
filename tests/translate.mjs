@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { mermaidSegments, translatableStrings, applyTranslation, untranslated, acceptTranslation, uiTable } from '../templates/viewer-logic.mjs'
 import { viewerUiTemplates, plan, mergeReply, readCatalog } from '../scripts/translate.mjs'
+import { assemble, whydiff } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -117,7 +118,7 @@ process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', result
 chmodSync(stub, 0o755)
 
 const port = 7870 + (process.pid % 40)
-const proc = spawn('node', [join(root, 'scripts', 'serve.mjs'), '--no-open', mapPath, '--repo', root, '--port', String(port), '--claude-cmd', stub], { stdio: ['ignore', 'pipe', 'pipe'] })
+const proc = spawn(whydiff(), ['serve', '--no-open', mapPath, '--repo', root, '--port', String(port), '--claude-cmd', stub], { stdio: ['ignore', 'pipe', 'pipe'] })
 let out = ''; proc.stdout.on('data', d => { out += d }); proc.stderr.on('data', d => { out += d })
 process.on('exit', () => { try { proc.kill('SIGKILL') } catch {} })
 const base = `http://127.0.0.1:${port}`
@@ -214,7 +215,7 @@ const drawn = async () => {
 // ── a standalone file: carries its translations, offers no Translate, falls back per diagram ──
 {
   const htmlPath = join(work, 'standalone.html')
-  execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), mapPath, '--repo', root, '--out', htmlPath], { stdio: 'ignore' })
+  assemble([mapPath, '--repo', root, '--out', htmlPath], { stdio: 'ignore' })
   let html = readFileSync(htmlPath, 'utf8')
   // Break diagram 1's German source: it must draw from the original instead.
   const tplAt = html.indexOf('<template data-dg-lang="de">')

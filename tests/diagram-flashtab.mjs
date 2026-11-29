@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -27,7 +28,7 @@ const nDiagrams = (rm.diagrams || []).length + (rm.storyboard ? 1 : 0) // the st
 const sessionKey = `whydiff:${rm.meta.project}:${rm.meta.ref}` // where the viewer keeps flashTab
 
 const html = join(work, 'review-map.html')
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), join(work, 'review-map.json'), '--out', html], { stdio: 'inherit' })
+assemble([join(work, 'review-map.json'), '--out', html], { stdio: 'inherit' })
 
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1300, height: 900 } })

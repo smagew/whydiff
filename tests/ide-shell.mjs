@@ -19,6 +19,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 let failures = 0
@@ -29,7 +30,7 @@ const base = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'revie
 for (const f of Object.values(base.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-shell-'))
 writeFileSync(join(work, 'm.json'), JSON.stringify(base))
-execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, 'm.json'), '--out', join(work, 'm.html')], { stdio: 'ignore' })
+assemble([join(work, 'm.json'), '--out', join(work, 'm.html')], { stdio: 'ignore' })
 const url = pathToFileURL(join(work, 'm.html')).href
 const PANES = ['diagrams', 'files', 'stories', 'story', 'ops', 'standards', 'tests']
 
@@ -198,7 +199,7 @@ for (const vp of [{ width: 1440, height: 640 }, { width: 800, height: 700 }]) {
   // an uncommitted working tree
   const m = JSON.parse(JSON.stringify(base)); m.meta.ref = 'working tree (feat/mcp-access)'
   writeFileSync(join(work, 'wt.json'), JSON.stringify(m))
-  execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, 'wt.json'), '--out', join(work, 'wt.html')], { stdio: 'ignore' })
+  assemble([join(work, 'wt.json'), '--out', join(work, 'wt.html')], { stdio: 'ignore' })
   const q = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   await q.goto(pathToFileURL(join(work, 'wt.html')).href); await q.waitForTimeout(500)
   const w = await q.evaluate(() => ({ branch: document.querySelector('#metaLine .tb-bn')?.textContent, dirty: document.querySelector('#metaLine .tb-dirty')?.textContent || '' }))

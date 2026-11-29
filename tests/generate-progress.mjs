@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -22,7 +23,7 @@ for (const f of Object.values(rm.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-genprog-'))
 const jsonPath = join(work, 'review-map.json'), htmlPath = join(work, 'review-map.html')
 writeFileSync(jsonPath, JSON.stringify(rm))
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'inherit' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'inherit' })
 
 const browser = await chromium.launch()
 const page = await browser.newPage()

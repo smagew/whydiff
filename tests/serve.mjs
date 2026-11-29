@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble, whydiff } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1) }
@@ -86,7 +87,7 @@ const openLog = join(work, 'opened.txt')
 const opener = join(work, 'opener.sh')
 writeFileSync(opener, `#!/bin/sh\necho "$1" >> '${openLog}'\n`)
 chmodSync(opener, 0o755)
-const proc = spawn('node', [join(root, 'scripts', 'serve.mjs'), '--no-open', mapPath, '--repo', root, '--port', String(port), '--claude-cmd', stub],
+const proc = spawn(whydiff(), ['serve', '--no-open', mapPath, '--repo', root, '--port', String(port), '--claude-cmd', stub],
   { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WHYDIFF_OPEN_CMD: opener } })
 let out = ''
 proc.stdout.on('data', (d) => { out += d })
@@ -557,7 +558,7 @@ await page.evaluate(() => scrollTo(0, 0))
 // ── and now the negative case: the plain assembled file must have no ask UI ───
 const plainHtml = join(work, 'plain.html')
 const { execFileSync } = await import('node:child_process')
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), mapPath, '--out', plainHtml], { stdio: 'inherit' })
+assemble([mapPath, '--out', plainHtml], { stdio: 'inherit' })
 const page2 = await browser.newPage()
 const errors2 = []
 page2.on('pageerror', (e) => errors2.push(`pageerror: ${e.message}`))

@@ -1,0 +1,7 @@
+{
+ "status": 0,
+ "crash": false,
+ "stdout": "OK: out.html (4077 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
+ "stderr": "",
+ "html": true
+}

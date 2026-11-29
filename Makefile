@@ -19,7 +19,7 @@ FIXDIR     ?= $(HOME)/.cache/whydiff/fixtures
 export WHYDIFF_FIXTURES := $(FIXDIR)
 EXAMPLE    := examples/rate-limit/review-map.json
 
-.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test
+.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test bundles go-build
 .DEFAULT_GOAL := help
 
 help: ## show this help
