@@ -38,7 +38,7 @@ func runTiming(args []string) int {
 
 	if cmd == "log" {
 		if len(args) < 2 || strings.HasPrefix(args[1], "--") {
-			core.Warn("usage: timing.mjs log <event> [--repo <path>] [--meta k=v ...]")
+			core.Warn("usage: whydiff timing log <event> [--repo <path>] [--meta k=v ...]")
 			return 1
 		}
 		event := args[1]
@@ -59,7 +59,7 @@ func runTiming(args []string) int {
 	}
 
 	if cmd != "report" {
-		core.Warn("usage: timing.mjs log|report [--repo <path>]")
+		core.Warn("usage: whydiff timing log|report [--repo <path>]")
 		return 1
 	}
 	return timingReport(dir)
@@ -206,7 +206,7 @@ func timingReport(dir string) int {
 		span("Deterministic data (manifest + diff)", "run_start", "deterministic_done"),
 		span("Main model: read diff, build briefing", "deterministic_done", "briefing_done"),
 		span("Parallel agents (wall-clock of slowest)", "agents_spawned", "agents_done"),
-		span("Merge into review-map.json (merge.mjs + fixes)", "agents_done", "map_written"),
+		span("Merge into review-map.json (whydiff merge + fixes)", "agents_done", "map_written"),
 	}
 	// The model's own review of the merged map (fix contradicted claims, drop diagrams
 	// that show no flow change). Logged by the skill as `review_done`; before that

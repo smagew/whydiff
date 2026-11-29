@@ -131,9 +131,9 @@ if (!mermaidBlocks.some(b => /:::(added|removed|changed)/.test(b))) {
   assemble([lp, '--out', lh], { stdio: 'pipe' })
   const lb = [...readFileSync(lh, 'utf8').matchAll(/<pre class="mermaid">([\s\S]*?)<\/pre>/g)].map(m => m[1])
   for (const b of lb) {
-    if (/\bclassDef\b|#[0-9a-fA-F]{3,8}\b/.test(b)) fail('assemble.mjs let a legacy diagram colour through')
+    if (/\bclassDef\b|#[0-9a-fA-F]{3,8}\b/.test(b)) fail('the assembler let a legacy diagram colour through')
   }
-  if (!lb.some(b => /:::added/.test(b))) fail('assemble.mjs stripped the class markers along with the colour')
+  if (!lb.some(b => /:::added/.test(b))) fail('the assembler stripped the class markers along with the colour')
 }
 
 const lum = (rgb) => {

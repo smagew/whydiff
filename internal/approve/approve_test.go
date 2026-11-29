@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/smagew/whydiff/internal/golden"
+	"github.com/smagew/whydiff/internal/ojson"
 )
 
 const (
@@ -15,11 +19,17 @@ const (
 	bin     = root + "/bin/whydiff"
 )
 
-// Parity: every hook input in testdata/golden.json gets the decision the Node hook gave
-// (captured by tools/golden/review.mjs from scripts/approve.mjs), except the cases listed
-// in securityFix, where Node allowed a hole and Go must defer. That table holds no
-// bin/whydiff command, which Node does not know; the new form is tested below.
-func TestDecideMatchesNode(t *testing.T) {
+// Every hook input in testdata/golden.json gets the recorded decision. The table was captured
+// from scripts/approve.mjs before its removal; the cases listed in securityFix are where Node
+// allowed a hole and Go must defer, and they keep Node's verdict so the fix stays checked. The
+// table holds no bin/whydiff command, which Node did not know; that form is tested below.
+// After a deliberate change, `WHYDIFF_UPDATE_GOLDEN=1 go test ./internal/approve` records
+// Go's decisions for every other case (see internal/golden).
+func TestDecideGolden(t *testing.T) {
+	if golden.Update(t) {
+		updateDecideGolden(t)
+		return
+	}
 	raw, err := os.ReadFile("testdata/golden.json")
 	if err != nil {
 		t.Fatal(err)
@@ -65,15 +75,15 @@ func TestDecideMatchesNode(t *testing.T) {
 		switch w := want.(type) {
 		case nil:
 			if got != "" || derr != nil {
-				t.Errorf("%s: Go approves (%q, %v), Node defers", c.Evt, got, derr)
+				t.Errorf("%s: Go approves (%q, %v), the golden defers", c.Evt, got, derr)
 			}
 		case string:
 			if got != w {
-				t.Errorf("%s: Go %q (%v), Node %q", c.Evt, got, derr, w)
+				t.Errorf("%s: Go %q (%v), golden %q", c.Evt, got, derr, w)
 			}
-		default: // Node threw; the hook process then printed nothing
+		default: // the golden records a throw; the hook process then prints nothing
 			if derr == nil {
-				t.Errorf("%s: Node threw, Go decided %q", c.Evt, got)
+				t.Errorf("%s: the golden records a throw, Go decided %q", c.Evt, got)
 			}
 		}
 	}
@@ -86,9 +96,64 @@ func TestDecideMatchesNode(t *testing.T) {
 		var out bytes.Buffer
 		code := Run(strings.NewReader(c.Stdin), &out, root)
 		if code != c.Code || out.String() != c.Stdout {
-			t.Errorf("hook %q: exit %d %q, Node exit %d %q", c.Stdin, code, out.String(), c.Code, c.Stdout)
+			t.Errorf("hook %q: exit %d %q, golden exit %d %q", c.Stdin, code, out.String(), c.Code, c.Stdout)
 		}
 	}
+}
+
+// updateDecideGolden records Go's decision for every golden case outside securityFix (a throw
+// keeps its recorded error, or becomes {"error": message}), and the hook's exit code and output
+// for every hook case, keeping the file's key order and format.
+func updateDecideGolden(t *testing.T) {
+	path := filepath.Join("testdata", "golden.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file ojson.Object
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	var decides, hooks []*ojson.Object
+	file.Get("decide", &decides)
+	file.Get("hook", &hooks)
+	for _, c := range decides {
+		evt, err := parse(c.Raw("evt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := securityFix[goldenKey(evt)]; ok {
+			continue
+		}
+		var r string
+		c.Get("root", &r)
+		got, derr := decide(evt, r)
+		var was any
+		json.Unmarshal(c.Raw("out"), &was)
+		switch {
+		case derr != nil:
+			if _, threw := was.(map[string]any); !threw {
+				e := ojson.New()
+				e.Set("error", derr.Error())
+				c.Set("out", e)
+			}
+		case got == "":
+			c.Set("out", nil)
+		default:
+			c.Set("out", got)
+		}
+	}
+	for _, c := range hooks {
+		var stdin string
+		c.Get("stdin", &stdin)
+		var out bytes.Buffer
+		code := Run(strings.NewReader(stdin), &out, root)
+		c.Set("code", code)
+		c.Set("stdout", out.String())
+	}
+	file.Set("decide", decides)
+	file.Set("hook", hooks)
+	golden.WriteJSON(t, path, &file, 1)
 }
 
 // securityFix lists the golden cases where the Go hook intentionally disagrees with the

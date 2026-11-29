@@ -22,16 +22,20 @@ import (
 
 	"github.com/smagew/whydiff"
 	"github.com/smagew/whydiff/internal/core"
+	"github.com/smagew/whydiff/internal/golden"
 	"github.com/smagew/whydiff/internal/jsstr"
 	"github.com/smagew/whydiff/internal/ojson"
 	"github.com/smagew/whydiff/internal/review"
 )
 
-// The parity suite replays tools/golden/serve.mjs's scenarios (internal/serve/testdata/<name>)
-// against the Go server: the same fixture, the same stubbed `claude` replies, the same HTTP
-// steps. Every step's status, headers and body, every argv the CLI was spawned with, the server
-// log, its stderr and the files it left must match what scripts/serve.mjs produced, after the
-// masks the golden script documents (temp paths, ids, timestamps, token, port).
+// The golden suite replays the scenarios in internal/serve/testdata/<name> (scenario.json: the
+// fixture, the stubbed `claude` replies, the HTTP steps) against the Go server. Every step's
+// status, headers and body, every argv the CLI was spawned with, the server log, its stderr and
+// the files it left must match expected.json, after the masks (temp paths, ids, timestamps,
+// token, port; an assembled page body is compared by hash). expected.json was captured from
+// scripts/serve.mjs before its removal and is now the regression baseline. Served pages embed
+// the viewer and the prompts embed agents/*.md, so after changing either refresh with
+// `WHYDIFF_UPDATE_GOLDEN=1 go test ./internal/serve` (see internal/golden).
 
 // TestMain lets the test binary play the stubbed CLI and the file opener, so the suite needs
 // no Node and no shell: the scenario symlinks <work>/fake-claude and <work>/opener to it.
@@ -66,7 +70,7 @@ type stubRule struct {
 
 var stringsBlock = regexp.MustCompile("STRINGS:\\n```json\\n((?s:.)*?)\\n```\\n")
 
-// fakeClaude is the golden script's Node stub, line for line.
+// fakeClaude is the stubbed CLI the goldens were captured with, line for line.
 func fakeClaude(args []string) int {
 	prompt := ""
 	for i, a := range args {
@@ -221,7 +225,7 @@ func replacePaths(s string, paths []string, with string) string {
 	return s
 }
 
-// masker mirrors maskWith in tools/golden/serve.mjs.
+// masker hides what changes from run to run.
 func masker(work string) func(string) string {
 	tmp := strings.TrimSuffix(os.TempDir(), string(filepath.Separator))
 	return func(s string) string {
@@ -247,7 +251,8 @@ func inlinedBundle(name string) string {
 	return "<script>\n" + strings.ReplaceAll(string(b), "</script", `<\/script`) + "\n</script>"
 }
 
-// pageShape mirrors the golden script: the wrapper verbatim, the assembled body as a hash.
+// pageShape keeps a served page's wrapper verbatim and reduces the assembled body to a hash
+// (bundles and version masked first).
 func pageShape(html string) string {
 	a := strings.Index(html, "<body>\n") + 7
 	b := strings.LastIndex(html, "\n</body></html>")
@@ -271,17 +276,21 @@ func strp(s string) *string {
 	return &s
 }
 
-func TestServeMatchesNode(t *testing.T) {
+func TestServeGoldens(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stubbed CLI is a symlink to the test binary")
 	}
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not found")
 	}
+	update := golden.Update(t)
 	bundles := whydiff.Bundle("mermaid.min.js") != nil && whydiff.Bundle("highlight.min.js") != nil
+	if update && !bundles {
+		t.Fatal("updating the goldens needs both bundles embedded: run `make bundles` first")
+	}
 	dirs, _ := filepath.Glob(filepath.Join("testdata", "*", "scenario.json"))
 	if len(dirs) == 0 {
-		t.Fatal("no scenarios (run node tools/golden/serve.mjs)")
+		t.Fatal("no scenarios in testdata/*/scenario.json")
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -289,11 +298,19 @@ func TestServeMatchesNode(t *testing.T) {
 	}
 	for _, sf := range dirs {
 		dir := filepath.Dir(sf)
-		t.Run(filepath.Base(dir), func(t *testing.T) { replay(t, dir, self, bundles) })
+		t.Run(filepath.Base(dir), func(t *testing.T) { replay(t, dir, self, bundles, update) })
 	}
 }
 
-func replay(t *testing.T, dir, self string, bundles bool) {
+// nullable is a header value as the golden records it: the string, or null when absent.
+func nullable(p *string) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func replay(t *testing.T, dir, self string, bundles, update bool) {
 	var sc scenario
 	raw, _ := os.ReadFile(filepath.Join(dir, "scenario.json"))
 	if err := json.Unmarshal(raw, &sc); err != nil {
@@ -374,15 +391,22 @@ func replay(t *testing.T, dir, self string, bundles bool) {
 			return m
 		})
 	}
-	if len(sc.Steps) != len(exp.Steps) {
+	if !update && len(sc.Steps) != len(exp.Steps) {
 		t.Fatalf("scenario has %d steps, golden %d", len(sc.Steps), len(exp.Steps))
 	}
+	var fresh []any // update mode: each step as the golden records it
 	client := &http.Client{Timeout: 2 * time.Minute}
 	for i, rawStep := range sc.Steps {
 		st := parseStep(t, rawStep)
-		want := exp.Steps[i]
+		var want expectedStep
+		if i < len(exp.Steps) {
+			want = exp.Steps[i]
+		}
 		if st.Write != "" {
 			os.WriteFile(filepath.Join(repo, st.Write), []byte(st.Content), 0o644)
+			w := ojson.New()
+			w.Set("write", st.Write)
+			fresh = append(fresh, w)
 			continue
 		}
 		before, _ := os.ReadFile(stubLog)
@@ -443,14 +467,28 @@ func replay(t *testing.T, dir, self string, bundles bool) {
 				tasks = append(tasks, id)
 			}
 		}
+		if update {
+			if calls == nil {
+				calls = []string{}
+			}
+			e := ojson.New()
+			e.Set("status", res.StatusCode)
+			e.Set("type", nullable(strp(res.Header.Get("content-type"))))
+			e.Set("cacheControl", nullable(strp(res.Header.Get("cache-control"))))
+			e.Set("accel", nullable(strp(res.Header.Get("x-accel-buffering"))))
+			e.Set("body", mask(text))
+			e.Set("calls", calls)
+			fresh = append(fresh, e)
+			continue
+		}
 		where := st.Method + " " + st.Path
 		if res.StatusCode != want.Status {
-			t.Errorf("step %d %s: status %d, node %d", i, where, res.StatusCode, want.Status)
+			t.Errorf("step %d %s: status %d, golden %d", i, where, res.StatusCode, want.Status)
 		}
 		for _, h := range [][3]any{{"content-type", want.Type}, {"cache-control", want.CacheControl}, {"x-accel-buffering", want.Accel}} {
 			got, w := strp(res.Header.Get(h[0].(string))), h[1].(*string)
 			if (got == nil) != (w == nil) || got != nil && *got != *w {
-				t.Errorf("step %d %s: header %s = %v, node %v", i, where, h[0], deref(got), deref(w))
+				t.Errorf("step %d %s: header %s = %v, golden %v", i, where, h[0], deref(got), deref(w))
 			}
 		}
 		if g := mask(text); g != want.Body {
@@ -461,6 +499,29 @@ func replay(t *testing.T, dir, self string, bundles bool) {
 		}
 	}
 	time.Sleep(300 * time.Millisecond) // the detached opener
+	if update {
+		files := ojson.New()
+		for _, f := range sc.Files {
+			if b, err := os.ReadFile(filepath.Join(work, subst(f))); err == nil {
+				files.Set(f, mask(string(b)))
+			} else {
+				files.Set(f, nil)
+			}
+		}
+		var worktrees any
+		if sc.Git {
+			wl, _ := exec.Command("git", "-C", repo, "worktree", "list", "--porcelain").Output()
+			worktrees = mask(string(wl))
+		}
+		e := ojson.New()
+		e.Set("steps", fresh)
+		e.Set("log", mask(out.String()))
+		e.Set("stderr", mask(errw.String()))
+		e.Set("files", files)
+		e.Set("worktrees", worktrees)
+		golden.WriteJSON(t, filepath.Join(dir, "expected.json"), e, 1)
+		return
+	}
 	for _, f := range sc.Files {
 		p := filepath.Join(work, subst(f))
 		b, err := os.ReadFile(p)
@@ -509,5 +570,5 @@ func diffAt(a, b string) string {
 	}
 	lo := max(0, i-150)
 	q := func(s string) string { j, _ := json.Marshal(s); return string(j) }
-	return "at byte " + core.NumberToString(float64(i)) + "\n  go:   " + q(a[lo:min(len(a), i+150)]) + "\n  node: " + q(b[lo:min(len(b), i+150)])
+	return "at byte " + core.NumberToString(float64(i)) + "\n  go:     " + q(a[lo:min(len(a), i+150)]) + "\n  golden: " + q(b[lo:min(len(b), i+150)])
 }

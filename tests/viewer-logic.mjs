@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Unit tests for templates/viewer-logic.mjs — the viewer's pure, DOM-free helpers,
 // extracted from the single big script so they can be covered here instead of only via
-// the browser e2e. assemble.mjs inlines this same module into the viewer (exports
+// the browser e2e. `whydiff assemble` inlines this same module into the viewer (exports
 // stripped), so what we test is what ships.
 
 import { nslug, genProgressEstimate, normalizeMap, buildFileTree, fileStatus, storyboardMermaid } from '../templates/viewer-logic.mjs'

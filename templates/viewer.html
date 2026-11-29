@@ -708,7 +708,7 @@
      the populated list gets the full width, the empty one stays as its count line. */
   .cols2.one { grid-template-columns: 1fr; }
   @media (max-width: 760px) { .cols2 { grid-template-columns: 1fr; } }
-  /* ── ask: present only when served by scripts/serve.mjs ────────────────────
+  /* ── ask: present only when served by whydiff serve ─────────────────────────
      Everything here stays display:none until the page finds an injected token,
      so the assembled file and the published artifact show no dead controls. */
   .askable { position: relative; }
@@ -1126,7 +1126,7 @@
   /* the zoom buttons sit in a column of their own on the right, never over the drawing */
   @media screen { .diagram .mermaid-wrap:has(> .dg-zoom) > .mermaid-box { padding-right: 44px; } }
   /* Diff marking for diagrams. The generator now emits only the semantic class
-     (`:::added`), never a classDef, and assemble.mjs strips any that survive in
+     (`:::added`), never a classDef, and the assembler strips any that survive in
      an older map — so these rules are the single place a diagram's diff colour
      is decided, and it is the same three token families the inspector uses. In
      the quiet palette --del-bg is transparent, so a removed node keeps only its
@@ -1615,7 +1615,7 @@ __MERMAID_BUNDLE__
 
 <script>
 /* Pure, DOM-free helpers (nslug, genProgressEstimate) inlined here from
-   templates/viewer-logic.mjs by assemble.mjs (exports stripped), so they run in this
+   templates/viewer-logic.mjs by the assembler (exports stripped), so they run in this
    script's scope and are unit-tested in node. Defined first — before any use below. */
 __VIEWER_LOGIC__
 // Review state baked in for an offline, read-only export (assemble --journal). Null in a
@@ -1623,7 +1623,7 @@ __VIEWER_LOGIC__
 // annotation subsystem below runs read-only: it renders the notes but offers no ask/edit.
 window.__WHYDIFF_THREADS__ = __THREADS__
 window.__WHYDIFF_REVIEW__ = __REVIEW__
-// Translations of this report: { <lang>: { strings, ui } } (assemble.mjs reads them from
+// Translations of this report: { <lang>: { strings, ui } } (the assembler reads them from
 // .whydiff/translations/). The language a reader picked is remembered per map; the map is
 // shown with that catalog laid over it (applyTranslation), never rewritten. A language
 // with no catalog any more falls back to the original.
@@ -1638,7 +1638,7 @@ const RM = normalizeMap(VIEW_LANG ? applyTranslation(RM_SOURCE, TRANSLATIONS[VIE
 if (VIEW_LANG) { RM.meta.lang = VIEW_LANG; RM.meta.sourceLang = SOURCE_LANG }
 // A translated diagram label → its original, so a note pinned to a node in one language
 // finds the node in another (node anchors are keyed by the label's slug).
-// A translated report swaps in its own diagram cards (baked by assemble.mjs per language)
+// A translated report swaps in its own diagram cards (baked by the assembler per language)
 // before anything reads or renders them.
 if (VIEW_LANG) {
   const tpl = document.querySelector(`#pane-diagrams template[data-dg-lang="${CSS.escape(VIEW_LANG)}"]`)
@@ -3994,7 +3994,7 @@ async function preparePrint({ tab = null, all = false, forComments = false } = {
 // A diagram's stable key: its index in RM.diagrams ("0", "1", …), or "story" for the
 // storyboard. Note anchors (`diagram:<key>…`), the pop-out hash and the ask context all
 // use it, so putting the storyboard first never shifts an existing note onto the wrong
-// diagram. assemble.mjs writes it as data-dg; `pos` is the fallback for an older file.
+// diagram. The assembler writes it as data-dg; `pos` is the fallback for an older file.
 function dgKeyOf(dg, pos) { return dg?.dataset?.dg ?? String(pos) }
 function dgSource(key) {
   const src = key === 'story' ? (RM.storyboard ? storyboardMermaid(RM.storyboard, storyLabels()) : '') : (RM.diagrams?.[+key]?.mermaid || '')
@@ -4459,7 +4459,7 @@ addEventListener('resize', () => { if (!document.getElementById('pane-files').hi
 
 // ── ask ──────────────────────────────────────────────────────────────────────
 // Live Q&A about an anchored piece of this report. Only reachable when the page
-// is served by scripts/serve.mjs, which injects the token below — the assembled
+// is served by `whydiff serve`, which injects the token below — the assembled
 // file and the published artifact have no endpoint to talk to, so the whole
 // feature stays absent rather than visibly broken.
 const SERVE = window.__WHYDIFF_SERVE__
@@ -5867,7 +5867,7 @@ if (SERVE?.token || EMBEDDED) (() => {
     if (!queue.length) { tkSaid.textContent = L.tasksCopyNothing; return }
     const text = [
       `Work the whydiff review queue in ${SERVE.repo} — use the whydiff-work skill (/whydiff:whydiff-work).`,
-      SERVE.journal ? `The review journal is ${SERVE.journal}; read the discussion behind each task with \`review.mjs --thread <id>\`.` : '',
+      SERVE.journal ? `The review journal is ${SERVE.journal}; read the discussion behind each task with \`whydiff review ${SERVE.journal} --thread <id>\`.` : '',
       '',
       ...queue.map((t, i) => [
         `${i + 1}. [${t.taskId}] ${t.spec}`,

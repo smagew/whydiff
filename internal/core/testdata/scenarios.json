@@ -2142,7 +2142,7 @@
    "out": {
     "code": 1,
     "stdout": "",
-    "stderr": "usage: validate.mjs <review-map.json> [--repo <path>] [--ref <rev-or-range>]\n",
+    "stderr": "usage: whydiff validate <review-map.json> [--repo <path>] [--ref <rev-or-range>]\n",
     "files": {}
    }
   },
@@ -2402,7 +2402,7 @@
     "stdout": "OK: <REPO>/.whydiff/timing-report.md (total 58.5s, 9 events)\n",
     "stderr": "",
     "files": {
-     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **58.5s**\n- run meta: ref=working tree\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — | ref=working tree |\n| 1 | deterministic_done | 0.1s | 0% |  |\n| 2 | briefing_done | 4.9s | 8% |  |\n| 3 | agents_spawned | 0.2s | 0% |  |\n| 4 | agents_done | 27.8s | 48% |  |\n| 5 | map_written | 1.0s | 2% |  |\n| 6 | review_done | 22.0s | 38% |  |\n| 7 | validate_pass | 0.5s | 1% | errors=0 |\n| 8 | assembled | 2.0s | 3% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.1s | 0% |\n| Main model: read diff, build briefing | 4.9s | 8% |\n| Parallel agents (wall-clock of slowest) | 27.8s | 48% |\n| Merge into review-map.json (merge.mjs + fixes) | 1.0s | 2% |\n| Main model: review the merged map | 22.0s | 38% |\n| Validation + fixes | 0.5s | 1% |\n| Assemble HTML | 2.0s | 3% |\n\nValidation iterations: 1 (0 errors)\n\n## Artifacts\n\n- diff.patch: n/a\n- review-map.json: n/a\n"
+     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **58.5s**\n- run meta: ref=working tree\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — | ref=working tree |\n| 1 | deterministic_done | 0.1s | 0% |  |\n| 2 | briefing_done | 4.9s | 8% |  |\n| 3 | agents_spawned | 0.2s | 0% |  |\n| 4 | agents_done | 27.8s | 48% |  |\n| 5 | map_written | 1.0s | 2% |  |\n| 6 | review_done | 22.0s | 38% |  |\n| 7 | validate_pass | 0.5s | 1% | errors=0 |\n| 8 | assembled | 2.0s | 3% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.1s | 0% |\n| Main model: read diff, build briefing | 4.9s | 8% |\n| Parallel agents (wall-clock of slowest) | 27.8s | 48% |\n| Merge into review-map.json (whydiff merge + fixes) | 1.0s | 2% |\n| Main model: review the merged map | 22.0s | 38% |\n| Validation + fixes | 0.5s | 1% |\n| Assemble HTML | 2.0s | 3% |\n\nValidation iterations: 1 (0 errors)\n\n## Artifacts\n\n- diff.patch: n/a\n- review-map.json: n/a\n"
     }
    }
   },
@@ -2425,7 +2425,7 @@
     "stdout": "OK: <REPO>/.whydiff/timing-report.md (total 58.0s, 8 events)\n",
     "stderr": "",
     "files": {
-     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **58.0s**\n- run meta: ref=working tree\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — | ref=working tree |\n| 1 | deterministic_done | 0.1s | 0% |  |\n| 2 | briefing_done | 4.9s | 8% |  |\n| 3 | agents_spawned | 0.2s | 0% |  |\n| 4 | agents_done | 27.8s | 48% |  |\n| 5 | map_written | 1.0s | 2% |  |\n| 6 | review_done | 22.0s | 38% |  |\n| 7 | assembled | 2.0s | 3% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.1s | 0% |\n| Main model: read diff, build briefing | 4.9s | 8% |\n| Parallel agents (wall-clock of slowest) | 27.8s | 48% |\n| Merge into review-map.json (merge.mjs + fixes) | 1.0s | 2% |\n| Main model: review the merged map | 22.0s | 38% |\n| Assemble HTML | 2.0s | 3% |\n\n## Artifacts\n\n- diff.patch: n/a\n- review-map.json: n/a\n"
+     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **58.0s**\n- run meta: ref=working tree\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — | ref=working tree |\n| 1 | deterministic_done | 0.1s | 0% |  |\n| 2 | briefing_done | 4.9s | 8% |  |\n| 3 | agents_spawned | 0.2s | 0% |  |\n| 4 | agents_done | 27.8s | 48% |  |\n| 5 | map_written | 1.0s | 2% |  |\n| 6 | review_done | 22.0s | 38% |  |\n| 7 | assembled | 2.0s | 3% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.1s | 0% |\n| Main model: read diff, build briefing | 4.9s | 8% |\n| Parallel agents (wall-clock of slowest) | 27.8s | 48% |\n| Merge into review-map.json (whydiff merge + fixes) | 1.0s | 2% |\n| Main model: review the merged map | 22.0s | 38% |\n| Assemble HTML | 2.0s | 3% |\n\n## Artifacts\n\n- diff.patch: n/a\n- review-map.json: n/a\n"
     }
    }
   },
@@ -2464,7 +2464,7 @@
     "stdout": "OK: <REPO>/.whydiff/timing-report.md (total 3m 20s, 6 events)\n",
     "stderr": "",
     "files": {
-     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:21.000Z\n- total wall-clock: **3m 20s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n| 1 | deterministic_done | 0.3s | 0% |  |\n| 2 | validate_fail | 1.1s | 1% | errors=3 |\n| 3 | validate_fail | 1.1s | 1% |  |\n| 4 | validate_pass | 0.1s | 0% | errors=0 |\n| 5 | assembled | 3m 17s | 99% | k=v n=2 |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.3s | 0% |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (merge.mjs + fixes) | not measured | — |\n| Assemble HTML | 3m 17s | 99% |\n\nUnattributed: **2.3s** (1% of the run) — no boundary event for: Main model: read diff, build briefing, Parallel agents (wall-clock of slowest), Merge into review-map.json (merge.mjs + fixes).\n\nValidation iterations: 3 (3 errors → ? errors → 0 errors)\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
+     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:21.000Z\n- total wall-clock: **3m 20s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n| 1 | deterministic_done | 0.3s | 0% |  |\n| 2 | validate_fail | 1.1s | 1% | errors=3 |\n| 3 | validate_fail | 1.1s | 1% |  |\n| 4 | validate_pass | 0.1s | 0% | errors=0 |\n| 5 | assembled | 3m 17s | 99% | k=v n=2 |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | 0.3s | 0% |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (whydiff merge + fixes) | not measured | — |\n| Assemble HTML | 3m 17s | 99% |\n\nUnattributed: **2.3s** (1% of the run) — no boundary event for: Main model: read diff, build briefing, Parallel agents (wall-clock of slowest), Merge into review-map.json (whydiff merge + fixes).\n\nValidation iterations: 3 (3 errors → ? errors → 0 errors)\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
     }
    }
   },
@@ -2487,7 +2487,7 @@
     "stdout": "OK: <REPO>/.whydiff/timing-report.md (total 0.0s, 1 events)\n",
     "stderr": "",
     "files": {
-     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **0.0s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | not measured | — |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (merge.mjs + fixes) | not measured | — |\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
+     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.000Z\n- total wall-clock: **0.0s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | not measured | — |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (whydiff merge + fixes) | not measured | — |\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
     }
    }
   },
@@ -2510,7 +2510,7 @@
     "stdout": "OK: <REPO>/.whydiff/timing-report.md (total 62m 5s, 3 events)\n",
     "stderr": "",
     "files": {
-     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.050Z\n- total wall-clock: **62m 5s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n| 1 | agents_done | 2m 5s | 3% |  |\n| 2 | map_written | 59m 60s | 97% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | not measured | — |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (merge.mjs + fixes) | 59m 60s | 97% |\n\nUnattributed: **2m 5s** (3% of the run) — no boundary event for: Deterministic data (manifest + diff), Main model: read diff, build briefing, Parallel agents (wall-clock of slowest).\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
+     ".whydiff/timing-report.md": "# whydiff timing report\n\n- run started: 2023-11-14T22:13:20.050Z\n- total wall-clock: **62m 5s**\n\n## Timeline (each step = time since the previous event)\n\n| # | event | step took | share | meta |\n|---|---|---|---|---|\n| 0 | run_start | — | — |  |\n| 1 | agents_done | 2m 5s | 3% |  |\n| 2 | map_written | 59m 60s | 97% |  |\n\n## Phase summary\n\n| phase | duration | share of total |\n|---|---|---|\n| Deterministic data (manifest + diff) | not measured | — |\n| Main model: read diff, build briefing | not measured | — |\n| Parallel agents (wall-clock of slowest) | not measured | — |\n| Merge into review-map.json (whydiff merge + fixes) | 59m 60s | 97% |\n\nUnattributed: **2m 5s** (3% of the run) — no boundary event for: Deterministic data (manifest + diff), Main model: read diff, build briefing, Parallel agents (wall-clock of slowest).\n\n## Artifacts\n\n- diff.patch: 3 KB\n- review-map.json: 0 KB\n- a.html: 0 KB\n- z.html: 5 KB\n- map contents: 2 files, 1 groups, 0 diagrams, 0 standards findings, 3 edges\n"
     }
    }
   },
@@ -2589,7 +2589,7 @@
    "out": {
     "code": 1,
     "stdout": "",
-    "stderr": "usage: timing.mjs log <event> [--repo <path>] [--meta k=v ...]\n",
+    "stderr": "usage: whydiff timing log <event> [--repo <path>] [--meta k=v ...]\n",
     "files": {}
    }
   },
@@ -2602,7 +2602,7 @@
    "out": {
     "code": 1,
     "stdout": "",
-    "stderr": "usage: timing.mjs log|report [--repo <path>]\n",
+    "stderr": "usage: whydiff timing log|report [--repo <path>]\n",
     "files": {}
    }
   },
@@ -2613,7 +2613,7 @@
    "out": {
     "code": 1,
     "stdout": "",
-    "stderr": "usage: timing.mjs log|report [--repo <path>]\n",
+    "stderr": "usage: whydiff timing log|report [--repo <path>]\n",
     "files": {}
    }
   }

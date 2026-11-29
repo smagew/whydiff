@@ -1,5 +1,5 @@
 {
-  "_": "Runs of `whydiff run` replayed by tools/golden/run.mjs (against scripts/run.mjs) and by internal/cli/run_test.go (against the Go port). repo: main | clean | notgit | none. before: clean (remove <repo>/.whydiff) | seed (clean, then a good run) | keep. <repo>, <stubs> and <plugin> are substituted; <stubs>/<mode>.sh is testdata/run/stub.sh.",
+  "_": "Runs of `whydiff run` replayed by internal/cli/run_test.go; golden.json holds each run's outcome (first captured against scripts/run.mjs, now refreshed with WHYDIFF_UPDATE_GOLDEN=1). repo: main | clean | notgit | none. before: clean (remove <repo>/.whydiff) | seed (clean, then a good run) | keep. <repo>, <stubs> and <plugin> are substituted; <stubs>/<mode>.sh is testdata/run/stub.sh.",
   "scenarios": [
     {"name": "happy range", "repo": "main", "before": "clean", "args": ["<repo>", "HEAD~1..HEAD", "--claude-cmd", "<stubs>/good.sh", "--plugin-dir", "<plugin>"]},
     {"name": "working tree", "repo": "main", "before": "clean", "args": ["<repo>", "--claude-cmd", "<stubs>/good.sh", "--plugin-dir", "<plugin>"]},

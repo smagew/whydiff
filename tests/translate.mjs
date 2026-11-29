@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Translating a finished report (scripts/translate.mjs, /api/translate, the language menu).
+// Translating a finished report (the viewer's translation logic, /api/translate, the language
+// menu). The catalog plan and merge (`whydiff translate`) are held to internal/translate's goldens.
 // Goals, not proxies:
 //   - a translation changes only reader-facing text: the translated map has the same
 //     files, groups, edges and diagram syntax, and the map on disk is never rewritten;
@@ -19,13 +20,31 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { mermaidSegments, translatableStrings, applyTranslation, untranslated, acceptTranslation, uiTable } from '../templates/viewer-logic.mjs'
-import { viewerUiTemplates, plan, mergeReply, readCatalog } from '../scripts/translate.mjs'
+import { runInNewContext } from 'node:vm'
+import { mermaidSegments, translatableStrings, applyTranslation, untranslated, acceptTranslation, uiTable, uiTemplates } from '../templates/viewer-logic.mjs'
 import { assemble, whydiff } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
 const ok = (c, m) => { if (!c) fail(m) }
+
+// The viewer's English label table as templates ({0} for a count), read out of viewer.html the
+// way the translator's plan reads it.
+function viewerUiTemplates () {
+  const html = readFileSync(join(root, 'templates', 'viewer.html'), 'utf8')
+  const start = html.indexOf('const I18N = {')
+  const end = html.indexOf('\n}\n', start)
+  if (start < 0 || end < 0) throw new Error('viewer.html: the I18N table was not found')
+  return uiTemplates(runInNewContext(`(() => { function ruN(n, a, b, c) { return c } ${html.slice(start, end + 2)}; return I18N.en })()`))
+}
+
+// A language's catalog as the server writes it (translations/<lang>.json).
+function readCatalog (reviewDir, lang) {
+  try {
+    const c = JSON.parse(readFileSync(join(reviewDir, 'translations', `${lang}.json`), 'utf8'))
+    return { lang, strings: c.strings && typeof c.strings === 'object' ? c.strings : {}, ui: c.ui && typeof c.ui === 'object' ? c.ui : null }
+  } catch { return { lang, strings: {}, ui: null } }
+}
 
 const rm = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-map.json'), 'utf8'))
 for (const f of Object.values(rm.files)) delete f.embedFull
@@ -84,14 +103,8 @@ const prefixCat = (m, lang) => Object.fromEntries(translatableStrings(m).map(({ 
   ok(Lde.vCareful(1) === 'Ü 1 file to read carefully' && Lde.vCareful(3) === 'Ü 3 files to read carefully', `counted labels lost their forms: ${Lde.vCareful(1)} / ${Lde.vCareful(3)}`)
   ok(Lde.tabs.files === 'Ü Files' && Lde.refVs('main') === 'Ü vs main', 'plain or nested labels were not translated')
   ok(uiTable(en, { vCareful: 'Dateien' }).vCareful(3) === '3 files to read carefully', 'a label that lost its {0} replaced the English one')
-  // mergeReply refuses the same two failures at the source.
-  const cat = { lang: 'de', strings: {}, ui: null }
-  const p = plan(rm, cat)
-  const code = p.items.find(i => /<code>/.test(i.text))
-  const ui = p.items.find(i => p.ui[i.k] && /\{0\}/.test(i.text))
-  ok(code && ui, 'the plan has no string with a code span or no counted label to test with')
-  const r = mergeReply(cat, p, { [code.k]: 'ohne Code', [ui.k]: 'ohne Zahl' })
-  ok(r.taken === 0 && r.refused === 2, `mergeReply should refuse a lost code span and a lost placeholder, got ${JSON.stringify(r)}`)
+  // The catalog merge refuses the same two failures at the source: internal/translate's
+  // goldens merge a reply that drops code spans and placeholders and pin what is refused.
 }
 
 // ── serve: /api/translate with a stub model ──────────────────────────────────

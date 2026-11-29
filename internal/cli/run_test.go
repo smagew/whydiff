@@ -14,13 +14,18 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/smagew/whydiff/internal/golden"
 )
 
 // Contract for `whydiff run` (the Go port of scripts/run.mjs, tested before by tests/run.mjs).
 // `claude` is stubbed by testdata/run/stub.sh, which writes a valid map for a tiny real repo,
 // so the runner's own steps — spawn, validate against the real diff, assemble, exit codes —
-// run for real without calling a model. The same stub and scenarios produced the Node
-// goldens (tools/golden/run.mjs), so every scenario is also a parity check.
+// run for real without calling a model.
+// testdata/run/golden.json was captured from scripts/run.mjs with
+// the same stub and scenarios before its removal; it is now the regression baseline, refreshed
+// with `WHYDIFF_UPDATE_GOLDEN=1 go test ./internal/cli` after a deliberate change (see
+// internal/golden).
 
 // TestMain lets this test binary stand in for the whydiff executable: a child started with
 // WHYDIFF_TEST_CLI=1 runs the command table (used for the SIGTERM test and the assemble seam).
@@ -169,8 +174,19 @@ func (f *runFixture) sub(a, repo string) string {
 	return strings.Replace(a, "<plugin>", f.plugin, 1)
 }
 
-// Every scenario gets exactly what scripts/run.mjs printed and returned.
-func TestRunMatchesNode(t *testing.T) {
+// goldenRun is one scenario's recorded outcome, in golden.json's key order.
+type goldenRun struct {
+	Name         string   `json:"name"`
+	Code         int      `json:"code"`
+	Stdout       string   `json:"stdout"`
+	Stderr       string   `json:"stderr"`
+	ClaudeCalled bool     `json:"claudeCalled"`
+	Files        []string `json:"files"`
+}
+
+// Every scenario gets exactly the golden's exit code, output and files.
+func TestRunGoldens(t *testing.T) {
+	update := golden.Update(t)
 	f := newRunFixture(t)
 	var sc struct {
 		Scenarios []struct {
@@ -178,15 +194,8 @@ func TestRunMatchesNode(t *testing.T) {
 			Args               []string
 		}
 	}
-	var golden []struct {
-		Name         string   `json:"name"`
-		Code         int      `json:"code"`
-		Stdout       string   `json:"stdout"`
-		Stderr       string   `json:"stderr"`
-		ClaudeCalled bool     `json:"claudeCalled"`
-		Files        []string `json:"files"`
-	}
-	for p, v := range map[string]any{filepath.Join(runData, "scenarios.json"): &sc, filepath.Join(runData, "golden.json"): &golden} {
+	var runs []goldenRun
+	for p, v := range map[string]any{filepath.Join(runData, "scenarios.json"): &sc, filepath.Join(runData, "golden.json"): &runs} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
@@ -195,12 +204,16 @@ func TestRunMatchesNode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(golden) != len(sc.Scenarios) || len(golden) < 25 {
-		t.Fatalf("%d scenarios, %d golden runs", len(sc.Scenarios), len(golden))
+	if !update && (len(runs) != len(sc.Scenarios) || len(runs) < 25) {
+		t.Fatalf("%d scenarios, %d golden runs", len(sc.Scenarios), len(runs))
 	}
+	fresh := make([]goldenRun, len(sc.Scenarios))
 	for i, s := range sc.Scenarios {
-		g := golden[i]
-		if g.Name != s.Name {
+		var g goldenRun
+		if i < len(runs) {
+			g = runs[i]
+		}
+		if !update && g.Name != s.Name {
 			t.Fatalf("golden %d is %q, scenario %q", i, g.Name, s.Name)
 		}
 		repo := f.repos[s.Repo]
@@ -234,10 +247,17 @@ func TestRunMatchesNode(t *testing.T) {
 			files = []string{}
 		}
 		out, errs = f.normalize(out, repo), f.normalize(errs, repo)
+		fresh[i] = goldenRun{Name: s.Name, Code: code, Stdout: out, Stderr: errs, ClaudeCalled: called, Files: files}
+		if update {
+			continue
+		}
 		if code != g.Code || out != g.Stdout || errs != g.Stderr || called != g.ClaudeCalled || !slices.Equal(files, g.Files) {
-			t.Errorf("%s:\n  Go   exit %d called=%v files=%v\n  stdout %q\n  stderr %q\n  Node exit %d called=%v files=%v\n  stdout %q\n  stderr %q",
+			t.Errorf("%s:\n  Go     exit %d called=%v files=%v\n  stdout %q\n  stderr %q\n  golden exit %d called=%v files=%v\n  stdout %q\n  stderr %q",
 				s.Name, code, called, files, out, errs, g.Code, g.ClaudeCalled, g.Files, g.Stdout, g.Stderr)
 		}
+	}
+	if update {
+		golden.WriteJSON(t, filepath.Join(runData, "golden.json"), fresh, 1)
 	}
 }
 

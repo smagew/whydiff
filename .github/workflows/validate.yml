@@ -36,17 +36,16 @@ jobs:
         run: npx --yes @anthropic-ai/claude-code plugin validate .
 
       - name: Validate the reference example against the schema contract
-        run: node scripts/validate.mjs examples/rate-limit/review-map.json
+        run: bin/whydiff-local validate examples/rate-limit/review-map.json
 
-      - name: Browser smoke test + coverage gate (assemble + clickable diagrams + screenshots)
+      - name: Viewer and browser suites (assemble + clickable diagrams + screenshots, renderer logic)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          npm run coverage   # runs the full suite under c8 and fails below the floor
+          npm test
 
-  # The desktop app has its own package + tests (main-process modules + renderer logic).
-  # They are network-free and need only node + git, so they gate PRs cheaply alongside
-  # the plugin suite. The app is built/released separately in desktop.yml.
-  # The Go side: the whydiff binary (every command, held to Node-captured goldens), the launcher,
+  # The desktop app is built/released separately in desktop.yml; its renderer logic test runs in
+  # the npm suite above.
+  # The Go side: the whydiff binary (every command, held to the committed goldens), the launcher,
   # the desktop app's main-process logic, and the PDF-comments end-to-end — a real Chrome print,
   # pdfjs locating the note anchors in that Chrome, pdfcpu writing the comments (see
   # docs/pdf-export.md). The app package links Wails, so it needs the WebKitGTK headers; the

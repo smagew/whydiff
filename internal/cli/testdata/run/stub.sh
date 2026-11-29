@@ -1,8 +1,9 @@
 #!/bin/sh
-# A stand-in for `claude -p`, shared by the Node golden capture (tools/golden/run.mjs) and the Go
-# tests of `whydiff run`. Its mode is the first word of its own file name (good.sh → good); the
-# runner calls it with claude's arguments. It checks the runner's contract, writes a map from
-# $WHYDIFF_STUB_DIR and emits the event shapes claude -p does.
+# A stand-in for `claude -p` in the Go tests of `whydiff run` (internal/cli/run_test.go; the
+# goldens in golden.json were first captured with it against scripts/run.mjs). Its mode is the
+# first word of its own file name (good.sh → good); the runner calls it with claude's arguments.
+# It checks the runner's contract, writes a map from $WHYDIFF_STUB_DIR and emits the event
+# shapes claude -p does.
 mode=$(basename "$0" .sh)
 prompt=""; plugin=""; sj=""
 while [ $# -gt 0 ]; do

@@ -14,8 +14,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { appendEvents, readReview } from '../scripts/review.mjs'
-import { whydiff } from './whydiff-bin.mjs'
+import { whydiff, appendEvents, readReview } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1) }

@@ -5,7 +5,7 @@
    "type": "text/html; charset=utf-8",
    "cacheControl": null,
    "accel": null,
-   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=3Pz9+7uyIuxKcPFrU2PiXxYurSv367grRsb1aBpuIgE=>\n</body></html>",
+   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=Sfq5FO0QGwN4nG8jCLik4Af288UtCgF77mIACxXw3EA=>\n</body></html>",
    "calls": []
   },
   {
@@ -13,7 +13,7 @@
    "type": "text/html; charset=utf-8",
    "cacheControl": null,
    "accel": null,
-   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=3Pz9+7uyIuxKcPFrU2PiXxYurSv367grRsb1aBpuIgE=>\n</body></html>",
+   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=Sfq5FO0QGwN4nG8jCLik4Af288UtCgF77mIACxXw3EA=>\n</body></html>",
    "calls": []
   },
   {
@@ -333,7 +333,7 @@
    "type": "text/html; charset=utf-8",
    "cacheControl": null,
    "accel": null,
-   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=9BbgMvcpTf56oagUoxxOLU9/py1PJN/sFSbAkQW4mjY=>\n</body></html>",
+   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=Z0boxGdvKB24UPy0ML8/rKT1ExnE6/XvjUKqqWCcuQo=>\n</body></html>",
    "calls": []
   },
   {

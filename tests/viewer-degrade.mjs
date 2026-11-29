@@ -3,7 +3,7 @@
 // "undefined" or "[object Object]" anywhere in the viewer. Seen in a real run: groups
 // with only { id, files } rendered "undefined" as every group heading in the Files
 // overview, and ops.migrations as { name, note } objects rendered "[object Object]".
-// merge.mjs now refuses / normalises those, but a map saved by an older run still
+// `whydiff merge` now refuses / normalises those, but a map saved by an older run still
 // opens in the viewer (assemble only warns), so the viewer must degrade on its own.
 // Walks every tab and every Files mode, and opens a group's drill-down.
 

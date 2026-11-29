@@ -90,7 +90,7 @@
   "name": "bad lang",
   "code": 2,
   "stdout": "",
-  "stderr": "--lang wants a language code such as en, ru or pt-BR (got \"ru; rm -rf\")\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "--lang wants a language code such as en, ru or pt-BR (got \"ru; rm -rf\")\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -126,7 +126,7 @@
   "name": "unknown section",
   "code": 2,
   "stdout": "",
-  "stderr": "unknown section(s): bogus, nope (valid: story, standards, tests, stories)\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "unknown section(s): bogus, nope (valid: story, standards, tests, stories)\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -134,7 +134,7 @@
   "name": "sections and full",
   "code": 2,
   "stdout": "",
-  "stderr": "--sections and --full are mutually exclusive\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "--sections and --full are mutually exclusive\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -244,7 +244,7 @@
   "name": "no repo",
   "code": 2,
   "stdout": "",
-  "stderr": "a repo path is required\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "a repo path is required\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -252,7 +252,7 @@
   "name": "not a git repo",
   "code": 2,
   "stdout": "",
-  "stderr": "not a git repository: <repo>\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "not a git repository: <repo>\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -260,7 +260,7 @@
   "name": "unknown option",
   "code": 2,
   "stdout": "",
-  "stderr": "unknown option --bogus\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "unknown option --bogus\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  },
@@ -268,7 +268,7 @@
   "name": "single-dash word is positional",
   "code": 2,
   "stdout": "",
-  "stderr": "not a git repository: <stubs>/-x\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "stderr": "not a git repository: <stubs>/-x\nusage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
   "claudeCalled": false,
   "files": []
  }

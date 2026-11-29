@@ -8,7 +8,7 @@ export const refLabel = (a) => a.kind === 'working' ? 'working tree'
   : (a.ref || '').slice(0, 8)
 
 // The optional passes a user can pick at order time (the core passes always run). `id` is
-// the section id the skill understands; `agent` is the pass name run.mjs reports progress
+// the section id the skill understands; `agent` is the pass name `whydiff run` reports progress
 // under, so the progress bar can name the stage.
 export const OPTIONAL = [
   { id: 'story', label: 'Summary', agent: 'summariser' },
@@ -18,7 +18,7 @@ export const OPTIONAL = [
 ]
 export const AGENT_OF = Object.fromEntries(OPTIONAL.map((o) => [o.id, o.agent]))
 
-// Human labels for every stage run.mjs emits (@stage markers).
+// Human labels for every stage `whydiff run` emits (@stage markers).
 export const STAGE_LABEL = {
   prepare: 'Prepare', classifier: 'Code map', diagrammer: 'Diagrams', illustrator: 'Storyboard',
   summariser: 'Summary', 'story-writer': 'User stories', 'standards-reviewer': 'Standards', 'tests-analyst': 'Tests',

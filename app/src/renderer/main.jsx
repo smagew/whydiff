@@ -1,4 +1,4 @@
-import './bridge.js' // window.api under Wails (a no-op under Electron, whose preload defines it)
+import './bridge.js' // defines window.api over the Wails bindings
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'

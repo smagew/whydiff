@@ -7,7 +7,8 @@
 //
 // Per case (evals/<case>/expect.json, the case name = the fixture name):
 //   1. prepare the fixture (tests/fixtures/prepare.mjs) and drop any old .whydiff/;
-//   2. produce a core map headlessly with THIS working tree (scripts/run.mjs);
+//   2. produce a core map headlessly with THIS working tree (`whydiff run`, the binary built
+//      from this checkout; the plugin's own bin/whydiff calls reach it through WHYDIFF_BIN);
 //   3. grade it deterministically (evals/_lib/grade.mjs) — the score that counts;
 //   4. if the case has `judge` questions, ask a small model (haiku) yes/no about the
 //      map's prose against the real diff, and whether the prose claims anything the
@@ -24,6 +25,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { grade, prose } from './_lib/grade.mjs'
 import { fixturesDir } from '../tests/fixtures/dir.mjs'
+import { whydiff } from '../tests/whydiff-bin.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -101,7 +103,7 @@ for (const name of picked) {
     const t0 = Date.now()
     let ok = true
     try {
-      sh(process.execPath, [join(root, 'scripts', 'run.mjs'), repo, 'HEAD~1..HEAD', '--no-assemble', '--quiet'], { stdio: ['ignore', 'inherit', 'inherit'] })
+      sh(whydiff(), ['run', repo, 'HEAD~1..HEAD', '--plugin-dir', root, '--no-assemble', '--quiet'], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, WHYDIFF_BIN: whydiff() } })
     } catch { ok = false }
     const secs = Math.round((Date.now() - t0) / 1000)
     const mapPath = join(repo, '.whydiff', 'review-map.json')

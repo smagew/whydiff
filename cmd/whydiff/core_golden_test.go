@@ -13,12 +13,18 @@ import (
 	"testing"
 
 	"github.com/smagew/whydiff/internal/core"
+	"github.com/smagew/whydiff/internal/golden"
+	"github.com/smagew/whydiff/internal/ojson"
 )
 
 // The deterministic commands (gather, manifest, shards, validate, timing, merge) are held to
-// the Node scripts they replace: internal/core/testdata/scenarios.json holds each scenario's
-// steps (build a repo, run a command) and what Node printed and wrote. The Go binary replays
-// the same steps and must produce the same exit code, stdout, stderr and files.
+// internal/core/testdata/scenarios.json: each scenario's steps (build a repo, run a command)
+// and what the command printed and wrote. The outputs were captured from the Node scripts
+// (scripts/gather.mjs, manifest.mjs, shards.mjs, validate.mjs, timing.mjs, merge.mjs) before
+// their removal; they are now the Go binary's regression baseline. The binary replays the steps
+// and must produce the same exit code, stdout, stderr and files. After a deliberate change,
+// `WHYDIFF_UPDATE_GOLDEN=1 go test ./cmd/whydiff` rewrites the outputs that differ (see
+// internal/golden).
 
 type coreStep struct {
 	Write     string   `json:"write"`
@@ -194,7 +200,23 @@ func coreStripT(t *testing.T, s string) string {
 	return strings.Join(lines, "\n")
 }
 
-func TestCoreCommandsMatchNode(t *testing.T) {
+// sameOut reports whether a run's output is the golden's.
+func sameOut(got, want *coreOut) bool {
+	if got.Code != want.Code || got.Stdout != want.Stdout || got.Stderr != want.Stderr {
+		return false
+	}
+	for f, w := range want.Files {
+		g := got.Files[f]
+		if (w == nil) != (g == nil) || w != nil && *w != *g {
+			return false
+		}
+	}
+	return true
+}
+
+func TestCoreCommandGoldens(t *testing.T) {
+	update := golden.Update(t)
+	fresh := map[string][]*coreOut{} // update mode: scenario -> each run's Go output when it differs (nil = same)
 	for name, steps := range coreScenarios(t) {
 		t.Run(name, func(t *testing.T) {
 			outs := replayCore(t, steps)
@@ -205,9 +227,16 @@ func TestCoreCommandsMatchNode(t *testing.T) {
 				}
 				got, want := outs[k], st.Out
 				k++
+				if update {
+					if sameOut(got, want) {
+						got = nil
+					}
+					fresh[name] = append(fresh[name], got)
+					continue
+				}
 				label := fmt.Sprintf("run %d: %s %s", k, st.Run, strings.Join(st.Args, " "))
 				if got.Code != want.Code {
-					t.Errorf("%s: exit %d, Node %d\nstderr: %s", label, got.Code, want.Code, got.Stderr)
+					t.Errorf("%s: exit %d, golden %d\nstderr: %s", label, got.Code, want.Code, got.Stderr)
 				}
 				coreDiffText(t, label+" stdout", got.Stdout, want.Stdout)
 				coreDiffText(t, label+" stderr", got.Stderr, want.Stderr)
@@ -216,13 +245,69 @@ func TestCoreCommandsMatchNode(t *testing.T) {
 					switch {
 					case w == nil && g == nil:
 					case w == nil || g == nil:
-						t.Errorf("%s: %s exists=%v, Node exists=%v", label, f, g != nil, w != nil)
+						t.Errorf("%s: %s exists=%v, golden exists=%v", label, f, g != nil, w != nil)
 					default:
 						coreDiffText(t, label+" "+f, *g, *w)
 					}
 				}
 			}
 		})
+	}
+	if update {
+		updateCoreScenarios(t, fresh)
+	}
+}
+
+// updateCoreScenarios writes the Go outputs that differ into scenarios.json, each in place of
+// its run step's "out", keeping the file's key order and format. Captured files keep the
+// order the step lists them in.
+func updateCoreScenarios(t *testing.T, fresh map[string][]*coreOut) {
+	t.Helper()
+	p := "../../internal/core/testdata/scenarios.json"
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := core.ParseJSON(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	for _, name := range core.Keys(root) {
+		outs := fresh[name]
+		steps := core.ArrayCopy(core.Prop(root, name))
+		k := 0
+		for i, st := range steps {
+			if core.Prop(st, "run") == core.Undefined {
+				continue
+			}
+			if k < len(outs) && outs[k] != nil {
+				got := outs[k]
+				files := ojson.New()
+				for _, c := range core.Iter(core.Prop(st, "capture")) {
+					name := core.ToString(c)
+					if v := got.Files[name]; v != nil {
+						core.SetProp(files, name, *v)
+					} else {
+						core.SetProp(files, name, nil)
+					}
+				}
+				out := ojson.New()
+				core.SetProp(out, "code", float64(got.Code))
+				core.SetProp(out, "stdout", got.Stdout)
+				core.SetProp(out, "stderr", got.Stderr)
+				core.SetProp(out, "files", files)
+				o := core.Obj(st)
+				core.SetProp(o, "out", out)
+				steps[i] = o
+				changed = true
+			}
+			k++
+		}
+		core.SetProp(core.Obj(root), name, steps)
+	}
+	if changed {
+		golden.Write(t, p, []byte(core.Stringify(root, 1)+"\n"))
 	}
 }
 

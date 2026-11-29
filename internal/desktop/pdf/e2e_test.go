@@ -1,16 +1,19 @@
 package pdf
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/smagew/whydiff"
+	"github.com/smagew/whydiff/internal/assemble"
 )
 
 // END-TO-END PDF comments through the desktop app's own path (Export: system Chrome prints,
@@ -29,12 +32,8 @@ func repoRoot(t *testing.T) string {
 // buildFixture writes the e2e map and journal and assembles them into a self-contained page.
 func buildFixture(t *testing.T) string {
 	root := repoRoot(t)
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is needed to assemble the fixture (scripts/assemble.mjs) until assemble is ported")
-	}
-	if _, err := os.Stat(filepath.Join(root, "node_modules", "mermaid")); err != nil {
-		t.Skip("run npm ci at the repo root: the fixture's diagrams need mermaid")
+	if whydiff.Bundle("mermaid.min.js") == nil {
+		t.Skip("run `make bundles`: the fixture's diagrams need the embedded mermaid bundle")
 	}
 	work := t.TempDir()
 	raw, err := os.ReadFile(filepath.Join(root, "examples", "rate-limit", "review-map.json"))
@@ -79,9 +78,9 @@ func buildFixture(t *testing.T) string {
 	}
 	_ = os.WriteFile(filepath.Join(work, "review.log.jsonl"), []byte(strings.Join(journal, "\n")+"\n"), 0o644)
 	html := filepath.Join(work, "review-map.html")
-	cmd := exec.Command(node, filepath.Join(root, "scripts", "assemble.mjs"), filepath.Join(work, "review-map.json"), "--journal", work, "--out", html)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("assemble: %v\n%s", err, out)
+	var out bytes.Buffer
+	if code := assemble.Run([]string{filepath.Join(work, "review-map.json"), "--journal", work, "--out", html}, &out, &out); code != 0 {
+		t.Fatalf("assemble: exit %d\n%s", code, out.String())
 	}
 	return html
 }

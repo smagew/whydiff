@@ -28,7 +28,7 @@ func runValidate(args []string) int {
 		}
 	}
 	if jsonPath == "" {
-		core.Warn("usage: validate.mjs <review-map.json> [--repo <path>] [--ref <rev-or-range>]")
+		core.Warn("usage: whydiff validate <review-map.json> [--repo <path>] [--ref <rev-or-range>]")
 		return 1
 	}
 	repo := core.OptOr(args, "--repo", "")

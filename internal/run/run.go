@@ -83,7 +83,7 @@ var (
 	spaceRE = regexp.MustCompile("[" + jsstr.SpaceClass + "]+")
 )
 
-const usageLine = "usage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]"
+const usageLine = "usage: whydiff run <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]"
 
 // exit carries a die(code, msg) out of the run.
 type exit struct {

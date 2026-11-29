@@ -88,7 +88,7 @@
           "add": { "type": "integer" },
           "del": { "type": "integer" },
           "isNew": { "type": "boolean" },
-          "status": { "enum": ["added", "modified", "deleted", "renamed"], "description": "What git says happened to the file (git diff --name-status -M), set by merge.mjs, never by a model. The viewer marks it A/M/D/R. Absent on older maps: the viewer falls back to isNew." },
+          "status": { "enum": ["added", "modified", "deleted", "renamed"], "description": "What git says happened to the file (git diff --name-status -M), set by `whydiff merge`, never by a model. The viewer marks it A/M/D/R. Absent on older maps: the viewer falls back to isNew." },
           "from": { "type": "string", "description": "The old path of a renamed file (status: renamed)." },
           "why": { "type": "string", "description": "What happened and why; <b>/<code> allowed" },
           "frag": {
@@ -96,7 +96,7 @@
             "items": { "type": "array", "prefixItems": [{ "enum": ["add", "del", "ctx"] }, { "type": "string" }] }
           },
           "preview": { "type": "array", "description": "1–2 lines per card (principle 1: preview up front, text lazily)", "items": { "type": "array" } },
-          "embedFull": { "type": "boolean", "description": "assemble.mjs will embed the file's full text from --repo" }
+          "embedFull": { "type": "boolean", "description": "`whydiff assemble` will embed the file's full text from --repo" }
         }
       }
     },
@@ -116,7 +116,7 @@
           "kind": { "enum": ["flow-diff", "sequence", "components", "er-diff"], "description": "er-diff — a mermaid erDiagram of data-schema changes; required when the diff contains migrations that change table structure" },
           "title": { "type": "string" },
           "caption": { "type": "string", "description": "One sentence: what is visible here" },
-          "mermaid": { "type": "string", "description": "In flowchart diagrams, file nodes are made clickable with the line `click <id> call whydiffOpen(\"<repo-relative path>\")`; the path must exist in files (checked by validate.mjs)." },
+          "mermaid": { "type": "string", "description": "In flowchart diagrams, file nodes are made clickable with the line `click <id> call whydiffOpen(\"<repo-relative path>\")`; the path must exist in files (checked by `whydiff validate`)." },
           "files": { "type": "array", "items": { "type": "string" }, "description": "Which files the drill-down leads to" }
         }
       }
@@ -141,7 +141,7 @@
               "text": { "type": "string", "description": "One plain sentence: what it does in this flow. No class or function names." },
               "status": { "enum": ["added", "changed", "removed", "same"], "description": "What the diff did to this part of the story." },
               "warning": { "type": "string", "description": "A problem a reviewer must see on the picture itself (a call to something undefined, a path that never fires). Plain language." },
-              "files": { "type": "array", "items": { "type": "string" }, "description": "Diff files behind this card; the first opens on click. Checked by validate.mjs." }
+              "files": { "type": "array", "items": { "type": "string" }, "description": "Diff files behind this card; the first opens on click. Checked by `whydiff validate`." }
             }
           }
         },
@@ -201,7 +201,7 @@
                 "description": "Whether the diff actually delivers this story: delivered — yes; partial — works, but with a defect; broken — the code exists, but the path does not fire; regressed — it got WORSE on the outside than before. This is what turns the tab from documentation into a review tool."
               },
               "why": { "type": "string", "description": "What in the diff confirms it and what exactly gets in the way. For anything other than delivered, the cause and location must be named." },
-              "files": { "type": "array", "items": { "type": "string" }, "description": "Diff files that deliver this story — drill-down. Checked by validate.mjs." },
+              "files": { "type": "array", "items": { "type": "string" }, "description": "Diff files that deliver this story — drill-down. Checked by `whydiff validate`." },
               "covered": { "type": "boolean", "description": "Whether a test pins down this exact story. false is a notable signal for a money- or access-related story." }
             }
           }
@@ -231,7 +231,7 @@
 
     "generated": {
       "type": "array",
-      "description": "Which optional passes actually ran (standards|tests|stories). Written by merge.mjs from which agent files existed; the viewer offers a Generate button for the rest and appends here on demand. Absent on pre-lazy maps (viewer falls back to key presence).",
+      "description": "Which optional passes actually ran (standards|tests|stories). Written by `whydiff merge` from which agent files existed; the viewer offers a Generate button for the rest and appends here on demand. Absent on pre-lazy maps (viewer falls back to key presence).",
       "items": { "type": "string", "enum": ["story", "standards", "tests", "stories"] }
     },
 
@@ -243,7 +243,7 @@
 
     "fullFiles": {
       "type": "object",
-      "description": "Populated by assemble.mjs from embedFull flags; not written by hand.",
+      "description": "Populated by `whydiff assemble` from embedFull flags; not written by hand.",
       "additionalProperties": { "type": "string" }
     }
   }

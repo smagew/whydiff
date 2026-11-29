@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// assemble.mjs degrades a missing embedFull file to a plain drill-down instead of
+// `whydiff assemble` degrades a missing embedFull file to a plain drill-down instead of
 // crashing — so `serve` can re-assemble a saved map for the desktop app's live mode
 // even when the repo has moved or a commit range renamed/deleted the file.
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs'

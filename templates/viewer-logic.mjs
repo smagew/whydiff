@@ -1,5 +1,5 @@
 // Pure, DOM-free helpers for the viewer. Authored as an ES module so it can be unit
-// tested in node (tests/viewer-logic.mjs); assemble.mjs strips the `export` keywords and
+// tested in node (tests/viewer-logic.mjs); `whydiff assemble` strips the `export` keywords and
 // inlines the body into the viewer's single classic <script>, so the shipped map stays
 // self-contained. Keep this file DOM-free and dependency-free — anything that touches the
 // DOM or viewer state belongs in the template. This is the seam that lets viewer logic
@@ -20,7 +20,7 @@ export function genProgressEstimate({ elapsedS = 0, phase = 'reading', writeElap
 }
 
 // Make a map that drifted from the schema safe to render, in place, once at load. The
-// generator now refuses or normalises such maps (merge.mjs), but a map saved by an older
+// generator now refuses or normalises such maps (`whydiff merge`), but a map saved by an older
 // run still opens here, and every template literal that interpolates a missing field
 // prints "undefined", an object prints "[object Object]". Seen for real: groups with
 // only { id, files } (every Files heading read "undefined") and ops.migrations as
@@ -47,7 +47,7 @@ export function normalizeMap(rm) {
   return rm
 }
 
-// What git says happened to a file: added | modified | deleted | renamed. merge.mjs
+// What git says happened to a file: added | modified | deleted | renamed. `whydiff merge`
 // writes `status` from `git diff --name-status -M`; a map from before that falls
 // back to the old isNew flag.
 export function fileStatus(f) {

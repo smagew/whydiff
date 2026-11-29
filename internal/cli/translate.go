@@ -32,7 +32,7 @@ func runTranslate(args []string) int {
 		lang = rest[i+1]
 	}
 	if (cmd != "extract" && cmd != "apply") || mapArg == "" || !translate.LangRE.MatchString(lang) {
-		fmt.Fprintln(os.Stderr, "usage: translate.mjs extract|apply <review-map.json> --lang <code>")
+		fmt.Fprintln(os.Stderr, "usage: whydiff translate extract|apply <review-map.json> --lang <code>")
 		return 2
 	}
 	mapPath, _ := filepath.Abs(mapArg)

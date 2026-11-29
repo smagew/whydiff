@@ -63,7 +63,7 @@ type Options struct {
 	Err    io.Writer // assemble's warnings (os.Stderr when nil)
 }
 
-const usageLine = "usage: serve.mjs <review-map.json> --repo <path> [--port 7777] [--html <file.html>] [--claude-cmd claude] [--work]"
+const usageLine = "usage: whydiff serve <review-map.json> --repo <path> [--port 7777] [--html <file.html>] [--claude-cmd claude] [--work]"
 
 // Parse reads serve.mjs's command line.
 func Parse(args []string) (Options, error) {

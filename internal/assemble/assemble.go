@@ -72,7 +72,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if jsonPath == "" {
-		fmt.Fprintln(stderr, "usage: assemble.mjs <review-map.json> [--repo <path>] [--out <file.html>]")
+		fmt.Fprintln(stderr, "usage: whydiff assemble <review-map.json> [--repo <path>] [--out <file.html>]")
 		return 1
 	}
 	opt := func(name string) string { v, _ := core.Opt(args, name); return v }

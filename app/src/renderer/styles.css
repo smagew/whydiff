@@ -5,9 +5,9 @@
  * below, radii stay at or under 5px, nothing is set below 13px, and shadows are for
  * overlays only. tests/design.mjs enforces all of that against this file.
  *
- * Both appearances are defined here. Electron drives `prefers-color-scheme` from
- * nativeTheme.themeSource, so the Light/Dark/System switch in the footer needs no class
- * plumbing — the main process flips the media query for us. */
+ * Both appearances are defined here. The app pins the window's appearance for the
+ * Light/Dark/System switch in the footer (app/theme_*.go, where the platform allows it), and
+ * the web view derives `prefers-color-scheme` from it, so the switch needs no class plumbing. */
 :root {
   --bg: #14161a;
   --panel: #1b1e24;

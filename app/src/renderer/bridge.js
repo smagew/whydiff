@@ -1,8 +1,7 @@
-// The renderer's only bridge to the app: `window.api`. Under Electron the preload defines it
-// (src/preload/index.js); under Wails this shim defines the same surface over the Go bindings
-// (window.go.main.App, see app/app.go) and the Wails events, so the components never know
-// which host they run in. Methods resolve the binding at call time: the Wails runtime may
-// finish wiring `window.go` after this module is evaluated.
+// The renderer's only bridge to the app: `window.api`, defined over the Wails Go bindings
+// (window.go.main.App, see app/app.go) and the Wails events, so the components call one plain
+// surface and never the runtime directly. Methods resolve the binding at call time: the Wails
+// runtime may finish wiring `window.go` after this module is evaluated.
 const go = () => {
   const app = window.go && window.go.main && window.go.main.App
   if (!app) throw new Error('the app bridge is not ready')
@@ -11,7 +10,7 @@ const go = () => {
 const call = (name) => (...args) => go()[name](...args)
 const on = (event) => (cb) => window.runtime.EventsOn(event, cb)
 
-if (!window.api && window.go) {
+if (window.go) {
   window.api = {
     listProjects: call('ListProjects'),
     addLocal: call('AddLocal'),

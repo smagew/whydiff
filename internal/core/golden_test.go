@@ -7,13 +7,20 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
+	"github.com/smagew/whydiff/internal/golden"
+	"github.com/smagew/whydiff/internal/ojson"
 	"golang.org/x/text/language"
 )
 
-// The goldens in testdata/ are Node's own outputs, captured by tools/golden/core.mjs while the
-// Node scripts still existed. These tests hold the Go port to them.
+// The goldens in testdata/ were captured from scripts/lib.mjs and scripts/schema-check.mjs
+// (lib.json) and from Node's own ICU collation and sort (collation.json) before the Node
+// scripts were removed. lib.json is now the Go port's regression baseline:
+// `WHYDIFF_UPDATE_GOLDEN=1 go test ./internal/core` rewrites its outputs from Go (see
+// internal/golden). collation.json is a reference for what Node's ICU did, not an output of
+// this repo, so update mode leaves it alone.
 
 func readGolden(t *testing.T, name string, v any) {
 	t.Helper()
@@ -74,27 +81,98 @@ func strs(s []string) []string {
 	return s
 }
 
-func TestLibMatchesNode(t *testing.T) {
+// libUpdate collects the outputs lib.json records, and in update mode writes those that differ
+// back into the file (keeping its key order and format).
+type libUpdate struct {
+	on  bool
+	set map[string]any // dotted path → value
+}
+
+func newLibUpdate(t *testing.T) *libUpdate {
+	return &libUpdate{on: golden.Update(t), set: map[string]any{}}
+}
+
+// check compares got with want; in update mode a difference is recorded instead of failed.
+func (u *libUpdate) check(t *testing.T, path string, same bool, got any, failf func()) {
+	t.Helper()
+	if same {
+		return
+	}
+	if u.on {
+		u.set[path] = got
+		return
+	}
+	failf()
+}
+
+func (u *libUpdate) flush(t *testing.T) {
+	t.Helper()
+	if !u.on || len(u.set) == 0 {
+		return
+	}
+	p := filepath.Join("testdata", "lib.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := ParseJSON(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, val := range u.set {
+		setPath(Obj(v), strings.Split(path, "."), val)
+	}
+	golden.Write(t, p, []byte(Stringify(v, 1)+"\n"))
+}
+
+// setPath is o.a.b = val. A nested object read with Prop is a copy (members are stored as
+// JSON), so each level is set back into its parent.
+func setPath(o *ojson.Object, path []string, val any) {
+	if len(path) == 1 {
+		SetProp(o, path[0], val)
+		return
+	}
+	child := Obj(Prop(o, path[0]))
+	setPath(child, path[1:], val)
+	SetProp(o, path[0], child)
+}
+
+func anyStrs(s []string) []any {
+	out := make([]any, len(s))
+	for i, x := range s {
+		out[i] = x
+	}
+	return out
+}
+
+func TestLibGoldens(t *testing.T) {
 	var g libGolden
 	readGolden(t, "lib.json", &g)
+	u := newLibUpdate(t)
+	defer u.flush(t)
 	ex := exampleMap(t)
-	if got := strs(CheckSchema(ex, nil)); !reflect.DeepEqual(got, strs(g.SchemaExample)) {
-		t.Errorf("checkSchema(example) = %q, Node %q", got, g.SchemaExample)
-	}
-	if got := strs(ValidateStructure(ex, true)); !reflect.DeepEqual(got, strs(g.ValidateExample)) {
-		t.Errorf("validateStructure(example) = %q, Node %q", got, g.ValidateExample)
-	}
+	got := strs(CheckSchema(ex, nil))
+	u.check(t, "schemaExample", reflect.DeepEqual(got, strs(g.SchemaExample)), anyStrs(got), func() {
+		t.Errorf("checkSchema(example) = %q, golden %q", got, g.SchemaExample)
+	})
+	got2 := strs(ValidateStructure(ex, true))
+	u.check(t, "validateExample", reflect.DeepEqual(got2, strs(g.ValidateExample)), anyStrs(got2), func() {
+		t.Errorf("validateStructure(example) = %q, golden %q", got2, g.ValidateExample)
+	})
 	noSchema := Spread(ex)
 	SetProp(noSchema, "groups", []any{Meta("id", "g", "files", []any{})})
 	SetProp(noSchema, "manifest", []any{[]any{"ghost", 1.0, 0.0, "g", false}})
-	if got := strs(ValidateStructure(noSchema, false)); !reflect.DeepEqual(got, strs(g.ValidateNoSchema)) {
-		t.Errorf("validateStructure(schema: false) = %q,\nNode %q", got, g.ValidateNoSchema)
-	}
+	got3 := strs(ValidateStructure(noSchema, false))
+	u.check(t, "validateNoSchema", reflect.DeepEqual(got3, strs(g.ValidateNoSchema)), anyStrs(got3), func() {
+		t.Errorf("validateStructure(schema: false) = %q,\ngolden %q", got3, g.ValidateNoSchema)
+	})
 }
 
-func TestExtractFragmentsMatchesNode(t *testing.T) {
+func TestExtractFragmentsGolden(t *testing.T) {
 	var g libGolden
 	readGolden(t, "lib.json", &g)
+	u := newLibUpdate(t)
+	defer u.flush(t)
 	f := g.Fragments
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "p.patch"), []byte(f.Patch), 0o666)
@@ -107,9 +185,11 @@ func TestExtractFragmentsMatchesNode(t *testing.T) {
 	}
 	var want any
 	json.Unmarshal(f.Out, &want)
-	if a, b := canonJSON(t, asJS), canonJSON(t, want); a != b {
-		t.Errorf("extractFragments differs from Node\n got: %s\nwant: %s", a, b)
-	}
+	a, b := canonJSON(t, asJS), canonJSON(t, want)
+	gotV, _ := ParseJSON([]byte(a))
+	u.check(t, "fragments.out", a == b, gotV, func() {
+		t.Errorf("extractFragments differs from the golden\n got: %s\nwant: %s", a, b)
+	})
 }
 
 type collGolden struct {

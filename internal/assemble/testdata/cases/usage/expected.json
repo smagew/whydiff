@@ -2,6 +2,6 @@
  "status": 1,
  "crash": false,
  "stdout": "",
- "stderr": "usage: assemble.mjs <review-map.json> [--repo <path>] [--out <file.html>]\n",
+ "stderr": "usage: whydiff assemble <review-map.json> [--repo <path>] [--out <file.html>]\n",
  "html": false
 }

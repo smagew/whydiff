@@ -19,7 +19,7 @@ FIXDIR     ?= $(HOME)/.cache/whydiff/fixtures
 export WHYDIFF_FIXTURES := $(FIXDIR)
 EXAMPLE    := examples/rate-limit/review-map.json
 
-.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test bundles go-build
+.PHONY: help check goldens pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test bundles go-build
 .DEFAULT_GOAL := help
 
 help: ## show this help
@@ -30,7 +30,7 @@ help: ## show this help
 	@$(MAKE) --no-print-directory fixtures
 
 check: go-test ## contract + viewer + manifest + version checks (no LLM)
-	node scripts/validate.mjs $(EXAMPLE)
+	go run ./cmd/whydiff validate $(EXAMPLE)
 	node scripts/check-version.mjs
 	npm test
 	claude plugin validate . --strict
@@ -68,11 +68,15 @@ go-test: ## vet + test the Go side
 	go vet ./...
 	go test ./...
 
-coverage: ## run the suite under c8 and print scripts/ coverage (fails below the floor)
-	npm run coverage
+# Refresh every golden (each package's testdata/) from the Go implementation after a DELIBERATE
+# change (viewer, viewer-logic, storyboard icons, agent prompts, Go behaviour); review the
+# testdata diff before committing. Refused under CI. See internal/golden.
+goldens: bundles ## rewrite the Go tests' golden files from the current code, then compare again
+	WHYDIFF_UPDATE_GOLDEN=1 go test ./...
+	go test ./...
 
-pdf-e2e: ## end-to-end PDF comments: real Chromium print → annotate (needs app/ deps installed)
-	node tests/pdf-comments.mjs
+pdf-e2e: ## end-to-end PDF comments: real Chrome print → locate → annotate (skips without Chrome)
+	go test -count=1 -run TestExportE2E ./internal/desktop/pdf
 
 bump: ## bump version + open a CHANGELOG entry: make bump BUMP=minor [NOTE="…"]
 	@test -n "$(BUMP)" || { echo 'usage: make bump BUMP=<patch|minor|major> [NOTE="…"]'; exit 1; }
@@ -82,9 +86,9 @@ hooks: ## install the repo git hooks (version guard on push)
 	git config core.hooksPath .githooks
 	@echo "✓ core.hooksPath → .githooks"
 
-preview: ## assemble the reference example and open it in a browser
+preview: go-build ## assemble the reference example and open it in a browser
 	@mkdir -p $(FIXDIR)
-	node scripts/assemble.mjs $(EXAMPLE) --out $(FIXDIR)/preview.html
+	bin/whydiff-local assemble $(EXAMPLE) --out $(FIXDIR)/preview.html
 	open $(FIXDIR)/preview.html
 
 fixtures: ## list the fixture projects and what each one is for
@@ -93,22 +97,24 @@ fixtures: ## list the fixture projects and what each one is for
 fixture-%: ## prepare fixture <name> in $(FIXDIR)/<name>
 	@node tests/fixtures/prepare.mjs $*
 
-run-%: fixture-% ## prepare fixture <name> and open Claude there with this working tree
+# go-build first: the plugin's bin/whydiff launcher runs bin/whydiff-local when it exists, so the
+# session uses the binary built from this working tree, not a downloaded release.
+run-%: go-build fixture-% ## prepare fixture <name> and open Claude there with this working tree
 	@echo ""
 	@echo "→ in the session: /whydiff HEAD~1..HEAD"
 	@echo ""
 	@cd $(FIXDIR)/$* && claude --plugin-dir $(PLUGIN_DIR)
 
-report-%: ## show the timing report from the last run against fixture <name>
-	@node scripts/timing.mjs report --repo $(FIXDIR)/$*
+report-%: go-build ## show the timing report from the last run against fixture <name>
+	@bin/whydiff-local timing report --repo $(FIXDIR)/$*
 	@cat $(FIXDIR)/$*/.whydiff/timing-report.md
 
 map-%: ## open the HTML map produced by the last run against fixture <name>
 	@open $$(ls -t $(FIXDIR)/$*/.whydiff/*.html | head -1)
 
-serve-%: ## serve fixture <name>'s map with live Q&A (asks via `claude -p`)
+serve-%: go-build ## serve fixture <name>'s map with live Q&A (asks via `claude -p`)
 	@echo "→ open the printed URL; the ask UI exists only on this served copy"
-	@node scripts/serve.mjs $(FIXDIR)/$*/.whydiff/review-map.json --repo $(FIXDIR)/$*
+	@bin/whydiff-local serve $(FIXDIR)/$*/.whydiff/review-map.json --repo $(FIXDIR)/$*
 
 # Re-record the viewer screenshot baselines — ONLY after a deliberate visual change, and
 # look at every changed PNG before committing. Both platforms: this Mac (-darwin) and the

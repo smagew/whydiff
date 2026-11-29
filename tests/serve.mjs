@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Contract test for scripts/serve.mjs: token gating, the ask and instruct
+// Contract test for `whydiff serve`: token gating, the ask and instruct
 // round-trips, journal persistence, the Tasks tab, and the browser side of all of
 // it appearing only when served.
 //
@@ -575,4 +575,4 @@ if (errors.length) fail('served page errors:\n' + errors.join('\n'))
 
 await browser.close()
 stop()
-console.log(`OK: serve.mjs contract (403 without token, streamed ${kinds.length} events with steps+deltas, Q+A journalled and projected, marker rendered, trace folded, markdown rendered, quote pinned, answer turned into a task, instruct planned+agreed+declined, options normalised+chosen, tasks tab gated+grouped+handed off, multi-select anchored, content stays put across tabs, standalone file has no ask UI)`)
+console.log(`OK: serve contract (403 without token, streamed ${kinds.length} events with steps+deltas, Q+A journalled and projected, marker rendered, trace folded, markdown rendered, quote pinned, answer turned into a task, instruct planned+agreed+declined, options normalised+chosen, tasks tab gated+grouped+handed off, multi-select anchored, content stays put across tabs, standalone file has no ask UI)`)

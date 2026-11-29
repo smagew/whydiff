@@ -4,7 +4,7 @@
 // exact %: it must actually ADVANCE while the pass reads, jump up when the pass starts
 // writing its answer (the server's `writing` phase), and complete on done. This checks
 // the client model directly — no `claude`, no server — by driving startGenProgress and
-// reading the bar width. The read→write wiring itself is exercised by serve.mjs.
+// reading the bar width. The read→write wiring itself is exercised by tests/serve.mjs.
 
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
