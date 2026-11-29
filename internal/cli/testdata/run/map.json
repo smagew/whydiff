@@ -1,0 +1,1 @@
+{"meta":{"project":"run-test","ref":"HEAD~1..HEAD","generatedAt":"2026-08-12T00:00:00Z","lang":"en"},"intent":"Change the line.","story":[],"groups":[{"id":"g","name":"g","role":"read","why":"w","files":["f.txt"]}],"files":{"f.txt":{"add":1,"del":1,"why":"the change","service":"backend"}},"edges":[],"manifest":[["f.txt",1,1,"g",false]]}

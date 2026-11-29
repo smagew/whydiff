@@ -23,11 +23,14 @@ a report:
   it except through your own Claude session — there is no whydiff server or vendor
   endpoint, and the plugin holds no credentials of its own.
 - **The generation passes are read-only.** The `PreToolUse` hook
-  (`scripts/approve.mjs`) auto-approves **only** the pipeline's own operations —
-  its bundled scripts, read-only `git` (`diff`/`log`/`show`/`ls-files`/`status`),
-  writes confined to `.whydiff/`, and opening the built map. Command chaining or
-  substitution (`;`, `&`, `|`, `` ` ``, `$(`) is never auto-approved; everything
-  else goes through the normal permission prompt.
+  (`whydiff approve`, `internal/approve`) auto-approves **only** the pipeline's own
+  operations — its bundled commands by their exact path, read-only `git`
+  (`diff`/`log`/`show`/`ls-files`/`status`/`rev-parse`, allowlisted options only,
+  never `-c`), read-only text tools with their write/exec flags refused, writes
+  confined to `.whydiff/` and temp directories (judged on the normalised path), and
+  opening the built map. A chain (`&&`, `||`, `;`, `|`) is approved only when every
+  command in it is; command or process substitution, here-documents and a background
+  `&` never are. Everything else goes through the normal permission prompt.
 - **The served map is read-only and token-gated.** `serve.mjs` answers questions
   and plans changes via `claude -p` under a read-only tool allowlist (`Edit`,
   `Write`, `Bash`, `Task`, `Agent` are denied). Its `/api/*` routes require a token

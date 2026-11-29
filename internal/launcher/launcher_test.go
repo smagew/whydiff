@@ -153,3 +153,21 @@ func TestPrefersWhydiffBinAndALocalBuild(t *testing.T) {
 		t.Fatalf("a local build must be used without any download: %v\n%s", err, out)
 	}
 }
+
+// `whydiff run` hands claude a --plugin-dir; when the caller gives none it is the plugin the
+// launcher belongs to, which the cached binary cannot know unless the launcher says so.
+func TestTellsTheBinaryWhichPluginItServes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell stand-in")
+	}
+	root := plugin(t)
+	show := filepath.Join(t.TempDir(), "show")
+	os.WriteFile(show, []byte("#!/bin/sh\nprintf 'root=%s' \"$WHYDIFF_PLUGIN_ROOT\"\n"), 0o755)
+	cmd := exec.Command("sh", filepath.Join(root, "bin", "whydiff"), "run")
+	cmd.Env = append(os.Environ(), "WHYDIFF_BIN="+show, "WHYDIFF_PLUGIN_ROOT=")
+	out, err := cmd.CombinedOutput()
+	real, _ := filepath.EvalSymlinks(root)
+	if err != nil || (string(out) != "root="+root && string(out) != "root="+real) {
+		t.Fatalf("the binary must get WHYDIFF_PLUGIN_ROOT=%s: %v %q", root, err, out)
+	}
+}

@@ -1,0 +1,275 @@
+[
+ {
+  "name": "happy range",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n  html <repo>/.whydiff/review-map.html\n",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\n  · Bash git diff --stat\n  · Task whydiff:classifier\n  · Task whydiff:diagrammer\n  · Bash node /p/scripts/merge.mjs --repo .\n  · Write /r/.whydiff/narrative.json\n  · Read\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.html",
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "working tree",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n  html <repo>/.whydiff/review-map.html\n",
+  "stderr": "whydiff: working tree in <repo>\n  · Bash git diff --stat\n  · Task whydiff:classifier\n  · Task whydiff:diagrammer\n  · Bash node /p/scripts/merge.mjs --repo .\n  · Write /r/.whydiff/narrative.json\n  · Read\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.html",
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "progress json",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n  html <repo>/.whydiff/review-map.html\n",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\n@stage {\"stage\":\"prepare\",\"status\":\"start\"}\n  · Bash git diff --stat\n  · Task whydiff:classifier\n@stage {\"stage\":\"prepare\",\"status\":\"done\"}\n@stage {\"stage\":\"classifier\",\"status\":\"start\"}\n  · Task whydiff:diagrammer\n@stage {\"stage\":\"diagrammer\",\"status\":\"start\"}\n@stage {\"stage\":\"diagrammer\",\"status\":\"done\"}\n@stage {\"stage\":\"classifier\",\"status\":\"done\"}\n  · Bash node /p/scripts/merge.mjs --repo .\n@stage {\"stage\":\"merge\",\"status\":\"start\"}\n  · Write /r/.whydiff/narrative.json\n  · Read\n@stage {\"stage\":\"merge\",\"status\":\"done\"}\n@stage {\"stage\":\"assemble\",\"status\":\"start\"}\n@stage {\"stage\":\"assemble\",\"status\":\"done\"}\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.html",
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "progress json quiet no-assemble",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "@stage {\"stage\":\"prepare\",\"status\":\"start\"}\n@stage {\"stage\":\"prepare\",\"status\":\"done\"}\n@stage {\"stage\":\"classifier\",\"status\":\"start\"}\n@stage {\"stage\":\"diagrammer\",\"status\":\"start\"}\n@stage {\"stage\":\"diagrammer\",\"status\":\"done\"}\n@stage {\"stage\":\"classifier\",\"status\":\"done\"}\n@stage {\"stage\":\"merge\",\"status\":\"start\"}\n@stage {\"stage\":\"merge\",\"status\":\"done\"}\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "full asked",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "full not asked",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff run failed: the run failed (exit 7) — prompt not full: /whydiff HEAD~1..HEAD headless\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "lang de",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "no lang",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff run failed: the run failed (exit 8) — prompt has no lang:de: /whydiff HEAD~1..HEAD headless\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "bad lang",
+  "code": 2,
+  "stdout": "",
+  "stderr": "--lang wants a language code such as en, ru or pt-BR (got \"ru; rm -rf\")\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "sections",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "sections with spaces and empties",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "core only has no sections word",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff run failed: the run failed (exit 9) — prompt lacks sections: /whydiff HEAD~1..HEAD headless\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "unknown section",
+  "code": 2,
+  "stdout": "",
+  "stderr": "unknown section(s): bogus, nope (valid: story, standards, tests, stories)\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "sections and full",
+  "code": 2,
+  "stdout": "",
+  "stderr": "--sections and --full are mutually exclusive\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "no-assemble quiet",
+  "code": 0,
+  "stdout": "OK: structure valid, manifest matches the real diff (1 files)\nOK: 1 files, 1 groups, 0 diagrams\n  map  <repo>/.whydiff/review-map.json\n",
+  "stderr": "",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "run produced no map",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\nthe run finished but produced no .whydiff/review-map.json\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "stale map from an earlier run",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\nthe run finished but did not write a new .whydiff/review-map.json (the one there is from an earlier run)\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json",
+   "timing-report.md",
+   "timing.jsonl"
+  ]
+ },
+ {
+  "name": "map disagrees with the diff",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\n- diff file missing from the map: f.txt\n- map lists a file that is not in the diff: other.txt\n\nFAILED: 2 error(s)\nwhydiff run failed: Command failed: whydiff validate <repo>/.whydiff/review-map.json --repo <repo> --ref HEAD~1..HEAD\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "claude reports an error",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\nwhydiff run failed: the run failed: boom — bad things happened\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "claude crashes without a result",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\nwhydiff run failed: the run failed (exit 7) — segfault\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "claude is not installed",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\nwhydiff run failed: <stubs>/no-such-claude failed to start: spawn <stubs>/no-such-claude ENOENT (is Claude Code installed?)\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "claude not installed with progress",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD~1..HEAD in <repo>\n@stage {\"stage\":\"prepare\",\"status\":\"start\"}\nwhydiff run failed: <stubs>/no-such-claude failed to start: spawn <stubs>/no-such-claude ENOENT (is Claude Code installed?)\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "bad range",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: nosuchref..HEAD in <repo>\nwhydiff run failed: Command failed: git -C <repo> diff --name-status -z -M nosuchref..HEAD\nfatal: ambiguous argument 'nosuchref..HEAD': unknown revision or path not in the working tree.\nUse '--' to separate paths from revisions, like this:\n'git <command> [<revision>...] -- [<file>...]'\n\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "nothing to review on a clean branch",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: working tree in <repo>\nNothing to review: the working tree has no uncommitted changes. Branch feat/x has 2 commits not in main: compare main..feat/x to review them.\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "empty range",
+  "code": 1,
+  "stdout": "",
+  "stderr": "whydiff: HEAD..HEAD in <repo>\nNothing to review: HEAD..HEAD changes no files.\n",
+  "claudeCalled": false,
+  "files": [
+   "review-map.json"
+  ]
+ },
+ {
+  "name": "no repo",
+  "code": 2,
+  "stdout": "",
+  "stderr": "a repo path is required\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "not a git repo",
+  "code": 2,
+  "stdout": "",
+  "stderr": "not a git repository: <repo>\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "unknown option",
+  "code": 2,
+  "stdout": "",
+  "stderr": "unknown option --bogus\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ },
+ {
+  "name": "single-dash word is positional",
+  "code": 2,
+  "stdout": "",
+  "stderr": "not a git repository: <stubs>/-x\nusage: run.mjs <repo> [<base..head>] [--full | --sections <ids>] [--plugin-dir <path>] [--claude-cmd <cmd>] [--timeout <ms>] [--lang <code>] [--no-assemble] [--quiet]\n",
+  "claudeCalled": false,
+  "files": []
+ }
+]

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ${CLAUDE_PLUGIN_ROOT}/scripts/approve.mjs"
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/whydiff approve"
           }
         ]
       }

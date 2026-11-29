@@ -16,7 +16,8 @@ const (
 )
 
 // Parity: every hook input in testdata/golden.json gets the decision the Node hook gave
-// (captured by tools/golden/review.mjs from scripts/approve.mjs). That table holds no
+// (captured by tools/golden/review.mjs from scripts/approve.mjs), except the cases listed
+// in securityFix, where Node allowed a hole and Go must defer. That table holds no
 // bin/whydiff command, which Node does not know; the new form is tested below.
 func TestDecideMatchesNode(t *testing.T) {
 	raw, err := os.ReadFile("testdata/golden.json")
@@ -41,6 +42,7 @@ func TestDecideMatchesNode(t *testing.T) {
 	if len(g.Decide) < 100 {
 		t.Fatalf("golden has only %d cases", len(g.Decide))
 	}
+	fixed := map[string]bool{}
 	for _, c := range g.Decide {
 		evt, err := parse(c.Evt)
 		if err != nil {
@@ -49,6 +51,17 @@ func TestDecideMatchesNode(t *testing.T) {
 		got, derr := decide(evt, c.Root)
 		var want any
 		json.Unmarshal(c.Out, &want)
+		if why, ok := securityFix[goldenKey(evt)]; ok {
+			// Node allowed this; the Go hook deliberately defers (see securityFix).
+			fixed[goldenKey(evt)] = true
+			if want == nil {
+				t.Errorf("%s: listed in securityFix (%s) but Node already deferred", c.Evt, why)
+			}
+			if got != "" {
+				t.Errorf("%s: a fixed hole (%s) is allowed again", c.Evt, why)
+			}
+			continue
+		}
 		switch w := want.(type) {
 		case nil:
 			if got != "" || derr != nil {
@@ -64,6 +77,11 @@ func TestDecideMatchesNode(t *testing.T) {
 			}
 		}
 	}
+	for k := range securityFix {
+		if !fixed[k] {
+			t.Errorf("securityFix lists %q, which is not in the golden table", k)
+		}
+	}
 	for _, c := range g.Hook {
 		var out bytes.Buffer
 		code := Run(strings.NewReader(c.Stdin), &out, root)
@@ -71,6 +89,35 @@ func TestDecideMatchesNode(t *testing.T) {
 			t.Errorf("hook %q: exit %d %q, Node exit %d %q", c.Stdin, code, out.String(), c.Code, c.Stdout)
 		}
 	}
+}
+
+// securityFix lists the golden cases where the Go hook intentionally disagrees with the
+// Node hook it was ported from: Node answered "allow", Go defers, because the command
+// writes outside a temp location or runs a program of the caller's choosing. The key is
+// the case's command (Bash) or file path (Write/Edit). Every other golden case must still
+// get Node's exact decision.
+var securityFix = map[string]string{
+	"git -C /r -c x=y --no-pager log":     "git -c sets any config, e.g. core.pager, which git runs",
+	"echo pwned>/repo/src/x":              "a redirect glued to a word is still a redirect: writes into source",
+	"git diff > /tmp/../repo/src/app.ts":  "the target is normalised before the temp-location check: it is /repo/src/app.ts",
+	"node /plugin/scripts/../../evil.mjs": "the plugin script must be one name under <root>/scripts/, not a ../ path out of it",
+	"git -c diff.external=/tmp/e diff":    "git -c diff.external runs any program",
+	"sed -Ei s/a/b/ f":                    "-i inside a short-option cluster is still in-place editing",
+	"sort -o /repo/src/x f":               "sort -o writes its output file",
+	"echo hi >\"/repo/x\ny\"":             "a quoted newline hid the redirect from the old pattern; the target is in source",
+	"git diff --output=/repo/src/x":       "git diff --output writes a file",
+	"/r/.whydiff/../src/a.ts":             "Write path normalised: it is /r/src/a.ts, outside .whydiff",
+}
+
+// goldenKey is the command or file path a golden case is about.
+func goldenKey(evt any) string {
+	m, _ := evt.(map[string]any)
+	in, _ := m["tool_input"].(map[string]any)
+	if s, ok := in["command"].(string); ok {
+		return s
+	}
+	s, _ := in["file_path"].(string)
+	return s
 }
 
 func allow(t *testing.T, cmd string) {

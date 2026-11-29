@@ -13,6 +13,10 @@ set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname -- "$here")
+# The binary may live in a cache far from the plugin; `whydiff run` needs to know which plugin
+# to hand to claude, so tell it.
+WHYDIFF_PLUGIN_ROOT=$root
+export WHYDIFF_PLUGIN_ROOT
 
 if [ -n "${WHYDIFF_BIN:-}" ]; then exec "$WHYDIFF_BIN" "$@"; fi
 if [ -x "$here/whydiff-local" ]; then exec "$here/whydiff-local" "$@"; fi
