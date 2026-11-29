@@ -1,0 +1,249 @@
+{
+ "schemaExample": [],
+ "validateExample": [],
+ "validateNoSchema": [
+  "manifest: ghost is not described in files",
+  "file has no group: docs/rate-limiting.md",
+  "file has no group: src/middleware/rateLimit.ts",
+  "file has no group: src/routes/api.ts",
+  "file has no group: src/middleware/errorHandler.ts",
+  "file has no group: src/lib/redis.ts",
+  "file has no group: src/config.ts",
+  "file has no group: test/rateLimit.test.ts"
+ ],
+ "fragments": {
+  "patch": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,4 @@\n ctx one\n+// just a comment\n+/** doc */\n ctx two\n@@ -10,3 +11,5 @@\n ctx\n-old()\n+newer()\n+again()\n ctx end\ndiff --git a/b.ts b/b.ts\n@@ -1 +1,30 @@\n+line 0\n+line 1\n+line 2\n+line 3\n+line 4\n+line 5\n+line 6\n+line 7\n+line 8\n+line 9\n+line 10\n+line 11\n+line 12\n+line 13\n+line 14\n+line 15\n+line 16\n+line 17\n+line 18\n+line 19\n+line 20\n+line 21\n+line 22\n+line 23\n+line 24\n+line 25 ANCHOR\n+line 26\n+line 27\n+line 28\n+line 29\ndiff --git a/c.txt b/c.txt\n@@ -1,2 +1,2 @@\n-a\r\n+b\r\n+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé中yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n \ndiff --git a/skip.ts b/skip.ts\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/d.ts b/d.ts\n@@ -1 +1,3 @@\n+   # comment\n+   \n+  real code here  \n\\ No newline at end of file\n+another\ngarbage line\n+after\ndiff --git \"a/q x.ts\" \"b/q x.ts\"\n@@ -1 +1,2 @@\n+q1\n+q2",
+  "newFile": "\n\n  // header\nconst v0 = 0\nconst v1 = 1\nconst v2 = 2\nconst v3 = 3\nconst v4 = 4\nconst v5 = 5\nconst v6 = 6\nconst v7 = 7\nconst v8 = 8\nconst v9 = 9\nconst v10 = 10\nconst v11 = 11\nconst v12 = 12\nconst v13 = 13\nconst v14 = 14\nconst v15 = 15\nconst v16 = 16\nconst v17 = 17\nconst v18 = 18\nconst v19 = 19",
+  "paths": [
+   "a.ts",
+   "b.ts",
+   "c.txt",
+   "skip.ts",
+   "d.ts",
+   "q x.ts",
+   "\"q x.ts\"",
+   "new.ts",
+   "bin.dat",
+   "absent.ts"
+  ],
+  "anchors": {
+   "b.ts": "ANCHOR",
+   "a.ts": "nowhere"
+  },
+  "skip": [
+   "skip.ts"
+  ],
+  "out": {
+   "a.ts": {
+    "frag": [
+     [
+      "ctx",
+      "ctx"
+     ],
+     [
+      "del",
+      "old()"
+     ],
+     [
+      "add",
+      "newer()"
+     ],
+     [
+      "add",
+      "again()"
+     ],
+     [
+      "ctx",
+      "ctx end"
+     ]
+    ],
+    "preview": [
+     [
+      "add",
+      "newer()"
+     ],
+     [
+      "add",
+      "again()"
+     ]
+    ]
+   },
+   "b.ts": {
+    "frag": [
+     [
+      "add",
+      "line 18"
+     ],
+     [
+      "add",
+      "line 19"
+     ],
+     [
+      "add",
+      "line 20"
+     ],
+     [
+      "add",
+      "line 21"
+     ],
+     [
+      "add",
+      "line 22"
+     ],
+     [
+      "add",
+      "line 23"
+     ],
+     [
+      "add",
+      "line 24"
+     ],
+     [
+      "add",
+      "line 25 ANCHOR"
+     ],
+     [
+      "add",
+      "line 26"
+     ],
+     [
+      "add",
+      "line 27"
+     ],
+     [
+      "add",
+      "line 28"
+     ],
+     [
+      "add",
+      "line 29"
+     ]
+    ],
+    "preview": [
+     [
+      "add",
+      "line 18"
+     ],
+     [
+      "add",
+      "line 25 ANCHOR"
+     ]
+    ]
+   },
+   "c.txt": {
+    "frag": [
+     [
+      "del",
+      "a\r"
+     ],
+     [
+      "add",
+      "b\r"
+     ],
+     [
+      "add",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé…"
+     ]
+    ],
+    "preview": [
+     [
+      "add",
+      "b\r"
+     ],
+     [
+      "add",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxé…"
+     ]
+    ]
+   },
+   "d.ts": {
+    "frag": [
+     [
+      "add",
+      "   # comment"
+     ],
+     [
+      "add",
+      "  real code here  "
+     ],
+     [
+      "add",
+      "another"
+     ]
+    ],
+    "preview": [
+     [
+      "add",
+      "  real code here  "
+     ],
+     [
+      "add",
+      "another"
+     ]
+    ]
+   },
+   "new.ts": {
+    "frag": [
+     [
+      "add",
+      "  // header"
+     ],
+     [
+      "add",
+      "const v0 = 0"
+     ],
+     [
+      "add",
+      "const v1 = 1"
+     ],
+     [
+      "add",
+      "const v2 = 2"
+     ],
+     [
+      "add",
+      "const v3 = 3"
+     ],
+     [
+      "add",
+      "const v4 = 4"
+     ],
+     [
+      "add",
+      "const v5 = 5"
+     ],
+     [
+      "add",
+      "const v6 = 6"
+     ],
+     [
+      "add",
+      "const v7 = 7"
+     ],
+     [
+      "add",
+      "const v8 = 8"
+     ],
+     [
+      "add",
+      "const v9 = 9"
+     ],
+     [
+      "add",
+      "const v10 = 10"
+     ]
+    ],
+    "preview": [
+     [
+      "add",
+      "const v0 = 0"
+     ],
+     [
+      "add",
+      "const v10 = 10"
+     ]
+    ]
+   }
+  }
+ }
+}
