@@ -24,6 +24,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The viewer tests assemble their pages with the Go binary (the same one the plugin ships).
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build the whydiff binary
+        run: make go-build
+
       - name: Validate plugin and marketplace manifests
         run: npx --yes @anthropic-ai/claude-code plugin validate .
 
@@ -38,40 +46,31 @@ jobs:
   # The desktop app has its own package + tests (main-process modules + renderer logic).
   # They are network-free and need only node + git, so they gate PRs cheaply alongside
   # the plugin suite. The app is built/released separately in desktop.yml.
-  app-test:
-    runs-on: ubuntu-latest
+  # The Go side: the whydiff binary (every command, held to Node-captured goldens), the launcher,
+  # the desktop app's main-process logic, and the PDF-comments end-to-end — a real Chrome print,
+  # pdfjs locating the note anchors in that Chrome, pdfcpu writing the comments (see
+  # docs/pdf-export.md). The app package links Wails, so it needs the WebKitGTK headers; the
+  # runner image ships Google Chrome, which the PDF e2e drives.
+  go:
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: app/package-lock.json
-      - name: Install app dependencies
-        run: npm ci
-        working-directory: app
-      - name: Run app tests (main modules + renderer logic)
-        run: npm test
-        working-directory: app
-
-  # The PDF-comments end-to-end spans both dep trees (playwright from the plugin, pdf-lib/pdfjs
-  # from app/) and drives real Chromium page.pdf() → annotatePdf, so it lives in its own job
-  # that installs both. It is the guard that a review note actually becomes a real PDF comment
-  # on the right page through a real print — see docs/pdf-export.md.
-  pdf-comments-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install plugin dependencies
-        run: npm ci
-      - name: Install app dependencies
-        run: npm ci
-        working-directory: app
-      - name: End-to-end PDF comments (real Chromium print → annotate)
+      - name: Install dependencies (bundles, the renderer's pdfjs)
         run: |
-          npx playwright install --with-deps chromium
-          make pdf-e2e
+          sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+          npm ci
+          (cd app && npm ci)
+          make bundles pdfjs
+      - name: go vet + go test (incl. the PDF e2e)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test -z "$(gofmt -l $(git ls-files '*.go'))" || { gofmt -l $(git ls-files '*.go'); exit 1; }
+          go vet ./...
+          go test ./...
