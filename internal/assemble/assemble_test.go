@@ -26,7 +26,7 @@ import (
 //     and @@HLJS_BUNDLE@@: 3.7 MB of third-party bytes copied verbatim, present or not depending
 //     on `make bundles`. The mask replaces the EXACT inlined form, so a bundle inlined with other
 //     framing or escaping stays unmasked and fails.
-//   - the plugin version in the footer becomes @@VERSION@@, so a release bump does not
+//   - the plugin version, wherever it appears (the footer, a title), becomes @@VERSION@@, so a release bump does not
 //     invalidate every golden.
 //   - a crash (the case is marked "crash") is matched by its error message only.
 
@@ -61,8 +61,10 @@ func mask(html string) string {
 	if h := inlined("highlight.min.js"); h != "" {
 		html = strings.ReplaceAll(html, h, "@@HLJS_BUNDLE@@")
 	}
-	v := version()
-	return strings.Replace(html, `<span class="fs-ver">whydiff `+v+`</span>`, `<span class="fs-ver">whydiff @@VERSION@@</span>`, 1)
+	// Every occurrence, not only the footer's: a map's own text can carry the version
+	// placeholder (the hostile case puts __WHYDIFF_VERSION__ in meta.project, so the title shows
+	// the version too), and a footer-only mask broke that golden on the 0.55.0 bump.
+	return strings.ReplaceAll(html, version(), "@@VERSION@@")
 }
 
 func copyDir(t *testing.T, src, dst string) {

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,13 +113,26 @@ func TestRunAnalysisCancel(t *testing.T) {
 	cli, _ := stubCLI(t, "echo 'starting the long run' >&2\nwhile true; do echo tick >&2; sleep 0.05; done\n")
 	h := &RunHandle{}
 	logPath := filepath.Join(t.TempDir(), "last-run.log")
+	// Cancel once the run has really started (its first line arrived), not after a fixed delay:
+	// under a loaded test run the shell may not have printed anything after 300 ms, and the log
+	// then has no stderr to show (this test flaked exactly so).
+	started := make(chan struct{})
+	var once sync.Once
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		select {
+		case <-started:
+		case <-time.After(20 * time.Second):
+			t.Error("the run never printed its first line")
+		}
 		if !h.Cancel() {
 			t.Error("Cancel found nothing to stop")
 		}
 	}()
-	_, err := cli.RunAnalysis(t.TempDir(), "", RunOptions{Handle: h, LogPath: logPath})
+	_, err := cli.RunAnalysis(t.TempDir(), "", RunOptions{Handle: h, LogPath: logPath, OnProgress: func(line string) {
+		if strings.Contains(line, "long run") {
+			once.Do(func() { close(started) })
+		}
+	}})
 	if !errors.Is(err, ErrCancelled) {
 		t.Fatalf("a cancelled run rejects as cancelled, got %v", err)
 	}
