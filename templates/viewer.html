@@ -2527,7 +2527,9 @@ function parseRef(ref) {
 // PDF comments) needs a Chromium we control, which only the DESKTOP APP has — so in the app
 // the button exports for real, and in the browser / served / a standalone file it stays
 // visible but says so, with a link to get the app (never a degraded window.print()).
-const IN_APP = /Electron/i.test(navigator.userAgent || '')
+// In the desktop app the map window defines window.whydiff.exportPdf (its bridge, injected before
+// this script); that, not the user agent, is what the in-app PDF export needs.
+const IN_APP = typeof window.whydiff?.exportPdf === 'function'
 // The right per-OS installer for the newest DESKTOP-APP release. The app has its own version
 // (tags app-vX.Y.Z), separate from the plugin (tags vX.Y.Z) — so GitHub's repo-wide
 // /releases/latest is the WRONG target (it is usually the frequent plugin release, which has no

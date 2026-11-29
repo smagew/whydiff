@@ -155,18 +155,11 @@ func (m *MapApp) handler(work bool) (h http.Handler, title string, stop func(), 
 	return http.NotFoundHandler(), title, nil, errors.New("the saved map is missing")
 }
 
-// mapBridge is injected at the top of the map page. The viewer offers its in-app PDF export
-// when its user agent says Electron (templates/viewer.html, IN_APP) and calls
-// window.whydiff.exportPdf(); here that reaches MapApp.ExportPdf. Links to other sites open in
-// the system browser rather than inside the review window.
-//
-// TODO(lead): make the viewer's IN_APP test `window.whydiff?.exportPdf` instead of the user
-// agent, then drop the userAgent override below.
+// mapBridge is injected at the top of the map page, before the viewer's script. The viewer offers
+// its in-app PDF export when window.whydiff.exportPdf exists (templates/viewer.html, IN_APP);
+// here that reaches MapApp.ExportPdf. Links to other sites open in the system browser rather than
+// inside the review window.
 const mapBridge = `<script>(function () {
-  try {
-    var ua = navigator.userAgent
-    if (!/Electron/i.test(ua)) Object.defineProperty(navigator, 'userAgent', { configurable: true, get: function () { return ua + ' whydiff-desktop (Electron-compatible)' } })
-  } catch (e) {}
   window.whydiff = { exportPdf: function (opts) { return window.go.main.MapApp.ExportPdf(opts || {}) } }
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest && e.target.closest('a[href]')
