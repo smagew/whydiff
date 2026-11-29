@@ -55,8 +55,12 @@ func browserCandidates() []string {
 }
 
 // FindBrowser returns the path of a Chromium-family browser, or "" when there is none. The
-// WHYDIFF_CHROME environment variable, when set to an executable, wins.
+// WHYDIFF_CHROME environment variable, when set to an executable, wins; WHYDIFF_CHROME=none
+// pretends there is no browser (how the no-browser path is tested and tried by hand).
 func FindBrowser() string {
+	if os.Getenv("WHYDIFF_CHROME") == "none" {
+		return ""
+	}
 	if p := os.Getenv("WHYDIFF_CHROME"); p != "" {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
