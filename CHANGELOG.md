@@ -4,6 +4,44 @@ Notable changes to the whydiff plugin. Versions follow semver; the plugin
 version in `.claude-plugin/plugin.json` must be bumped for installed users
 to receive an update.
 
+## [0.55.0] — 2026-11-29
+
+### Changed
+- **whydiff runs on one Go binary — no Node, no npm.** The deterministic half of the plugin
+  (gather, manifest, shards, merge, validate, assemble, serve, review, rebind, translate,
+  timing, run and the approve hook) is now `whydiff <command>`, one binary per platform. The
+  plugin calls it through `bin/whydiff`, which downloads the binary of the plugin's own
+  version from this repo's GitHub Release on its first run (a few MB, checked against the
+  release's `SHA256SUMS`) into `~/.cache/whydiff/`. The viewer and the diagram renderer are
+  inside it, so the old first-run `npm install` is gone. Every command produces the same output
+  as before: each was held, byte for byte, to the Node version's output on hundreds of cases
+  before the Node scripts were removed.
+- **The desktop app is rebuilt on Wails** (a system WebView instead of a bundled Chromium):
+  the same screens and features, a much smaller download, and its executable is the whole
+  `whydiff` CLI, so an analysis it runs needs nothing else. PDF export with notes as real PDF
+  comments now prints with your installed Chrome, Chromium or Edge; without one the app says so
+  and offers the system print dialog (notes as footnotes). Installers keep their names; there is
+  no `.deb` any more (Linux: the AppImage). The GitHub token saved by the previous app cannot be
+  read by this one — enter it once more in Settings.
+
+### Security
+- **The permission hook no longer auto-approves writes into your source or running arbitrary
+  programs.** The hook runs on every tool call in every session where the plugin is installed,
+  and it used to answer allow to, among others, `git -c diff.external=… diff` (runs any
+  program), `git diff --output=src/x`, `echo x>src/f` (a redirect without a space),
+  `sed -E -i`, `awk 'BEGIN{system(…)}'`, `sort -o`, a newline or an escaped quote that hid a
+  second command, and a `../` path out of `.whydiff/`. It now reads a command the way bash
+  does, checks every write target after resolving its path, allows only known-safe flags per
+  tool, and no longer auto-approves `whydiff run` (it starts a paid nested run). Update to get
+  the fix.
+
+### Fixed
+- Subagents are named `Agent` by current Claude Code (it was `Task`): the plugin's own
+  analysis passes are auto-approved again, and the app's progress bar shows their stages.
+- Cancelling a run in the app now stops the Claude process too; it used to keep running and
+  spending tokens.
+- The hook works when the plugin is installed under a path with a space.
+
 ## [0.54.0] — 2026-11-13
 
 ### Changed
