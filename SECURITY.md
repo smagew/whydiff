@@ -31,7 +31,7 @@ a report:
   opening the built map. A chain (`&&`, `||`, `;`, `|`) is approved only when every
   command in it is; command or process substitution, here-documents and a background
   `&` never are. Everything else goes through the normal permission prompt.
-- **The served map is read-only and token-gated.** `serve.mjs` answers questions
+- **The served map is read-only and token-gated.** `whydiff serve` answers questions
   and plans changes via `claude -p` under a read-only tool allowlist (`Edit`,
   `Write`, `Bash`, `Task`, `Agent` are denied). Its `/api/*` routes require a token
   injected only into the served page. It never edits the repo — `--work` is a

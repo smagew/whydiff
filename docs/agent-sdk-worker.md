@@ -5,6 +5,11 @@ Status: **rejected** (2026-08-12). Resolves the open spike flagged in
 documentation-based — the premise it turned on is settled by the official reference,
 so no prototype was built (a prototype only earns its cost on an *adopt* path).
 
+> Written when the deterministic layer was Node scripts. Since 2026-11 it is the Go binary:
+> `scripts/<name>.mjs` is now `whydiff <name>` (`internal/<name>`, e.g. `scripts/serve.mjs` →
+> `internal/serve`, `scripts/review.mjs` → `internal/review`). Line references are to the
+> old files; the behaviour described was ported unchanged.
+
 ## Context
 
 The `serve --work` worker runs an agent in a throwaway worktree and hands back a
