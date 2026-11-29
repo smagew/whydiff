@@ -17,8 +17,8 @@
 //
 //   - the plugin's binary:      <plugin-root>/bin/whydiff <command> …   (exact path; every
 //     command but `run`, which starts a paid nested claude run)
-//   - the plugin's scripts:     node <plugin-root>/scripts/<name>.mjs …  (exact path, the
-//     pre-Go form, kept while cached skills may still call it; not run.mjs)
+//     (the pre-Go `node <plugin-root>/scripts/<x>.mjs` form is retired: what is left in
+//     scripts/ are maintainer tools, and an older plugin version brings its own hook)
 //   - read-only git:            git [-C dir] [--no-pager] diff|log|show|ls-files|status|
 //     rev-parse with only the options on a per-subcommand allowlist — no -c/--config-env,
 //     --output, --ext-diff, --textconv — and never in a repository the model could have
@@ -81,10 +81,9 @@ func set(xs ...string) map[string]bool {
 var (
 	// A sensitive path: a credential store or key, as a whole path component (after /, =,
 	// : or , too, so `--key=.aws/x` and a relative `.aws/credentials` count).
-	sensitive  = regexp.MustCompile(`(^|[/=:,])(\.ssh|\.aws|\.gnupg|\.config/gcloud|\.config/gh|\.kube|\.docker|\.netrc|\.git-credentials|\.password-store|\.npmrc|\.pypirc)(/|$)|id_rsa|id_ed25519|id_ecdsa|id_dsa|\.credentials\.json|\.pem(\b|$)`)
-	builtMap   = regexp.MustCompile(`/\.whydiff/[^\x00-\x1f]*\.html$`)
-	ownAgent   = regexp.MustCompile(`^whydiff:`)
-	scriptName = regexp.MustCompile(`^[A-Za-z0-9_-]+\.mjs$`)
+	sensitive = regexp.MustCompile(`(^|[/=:,])(\.ssh|\.aws|\.gnupg|\.config/gcloud|\.config/gh|\.kube|\.docker|\.netrc|\.git-credentials|\.password-store|\.npmrc|\.pypirc)(/|$)|id_rsa|id_ed25519|id_ecdsa|id_dsa|\.credentials\.json|\.pem(\b|$)`)
+	builtMap  = regexp.MustCompile(`/\.whydiff/[^\x00-\x1f]*\.html$`)
+	ownAgent  = regexp.MustCompile(`^whydiff:`)
 )
 
 // errType is what JS threw (path.resolve given a non-string cwd); the hook then defers.
@@ -274,13 +273,6 @@ func coreOK(ws []word, cwd cwdState, root string) (bool, error) {
 		return pluginArgsOK(at(1), ws[2:], cwd)
 	}
 	switch {
-	case c == "node":
-		// The plugin's own script by its exact path: one name under scripts/, no ../.
-		rest, ok := strings.CutPrefix(at(1), root+"/scripts/")
-		if !trusted || !ok || !scriptName.MatchString(rest) || rest == "run.mjs" {
-			return false, nil
-		}
-		return pluginArgsOK(strings.TrimSuffix(rest, ".mjs"), ws[2:], cwd)
 	case c == "git":
 		return gitOK(ws, cwd)
 	case c == "gh":

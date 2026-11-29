@@ -61,6 +61,13 @@ func TestDecideGolden(t *testing.T) {
 		got, derr := decide(evt, c.Root)
 		var want any
 		json.Unmarshal(c.Out, &want)
+		if retiredNodeForm(c.Evt, c.Root) {
+			// Node approved its own scripts; that form is retired (see retiredNodeForm).
+			if got != "" {
+				t.Errorf("%s: the retired node <root>/scripts form is allowed", c.Evt)
+			}
+			continue
+		}
 		if why, ok := securityFix[goldenKey(evt)]; ok {
 			// Node allowed this; the Go hook deliberately defers (see securityFix).
 			fixed[goldenKey(evt)] = true
@@ -95,6 +102,12 @@ func TestDecideGolden(t *testing.T) {
 	for _, c := range g.Hook {
 		var out bytes.Buffer
 		code := Run(strings.NewReader(c.Stdin), &out, root)
+		if retiredNodeForm(json.RawMessage(c.Stdin), root) {
+			if out.String() != "" {
+				t.Errorf("hook %q: the retired node <root>/scripts form is allowed", c.Stdin)
+			}
+			continue
+		}
 		if code != c.Code || out.String() != c.Stdout {
 			t.Errorf("hook %q: exit %d %q, golden exit %d %q", c.Stdin, code, out.String(), c.Code, c.Stdout)
 		}
@@ -122,11 +135,11 @@ func updateDecideGolden(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := securityFix[goldenKey(evt)]; ok {
-			continue
-		}
 		var r string
 		c.Get("root", &r)
+		if _, ok := securityFix[goldenKey(evt)]; ok || retiredNodeForm(c.Raw("evt"), r) {
+			continue
+		}
 		got, derr := decide(evt, r)
 		var was any
 		json.Unmarshal(c.Raw("out"), &was)
@@ -162,16 +175,15 @@ func updateDecideGolden(t *testing.T) {
 // the case's command (Bash) or file path (Write/Edit). Every other golden case must still
 // get Node's exact decision.
 var securityFix = map[string]string{
-	"git -C /r -c x=y --no-pager log":     "git -c sets any config, e.g. core.pager, which git runs",
-	"echo pwned>/repo/src/x":              "a redirect glued to a word is still a redirect: writes into source",
-	"git diff > /tmp/../repo/src/app.ts":  "the target is normalised before the temp-location check: it is /repo/src/app.ts",
-	"node /plugin/scripts/../../evil.mjs": "the plugin script must be one name under <root>/scripts/, not a ../ path out of it",
-	"git -c diff.external=/tmp/e diff":    "git -c diff.external runs any program",
-	"sed -Ei s/a/b/ f":                    "-i inside a short-option cluster is still in-place editing",
-	"sort -o /repo/src/x f":               "sort -o writes its output file",
-	"echo hi >\"/repo/x\ny\"":             "a quoted newline hid the redirect from the old pattern; the target is in source",
-	"git diff --output=/repo/src/x":       "git diff --output writes a file",
-	"/r/.whydiff/../src/a.ts":             "Write path normalised: it is /r/src/a.ts, outside .whydiff",
+	"git -C /r -c x=y --no-pager log":    "git -c sets any config, e.g. core.pager, which git runs",
+	"echo pwned>/repo/src/x":             "a redirect glued to a word is still a redirect: writes into source",
+	"git diff > /tmp/../repo/src/app.ts": "the target is normalised before the temp-location check: it is /repo/src/app.ts",
+	"git -c diff.external=/tmp/e diff":   "git -c diff.external runs any program",
+	"sed -Ei s/a/b/ f":                   "-i inside a short-option cluster is still in-place editing",
+	"sort -o /repo/src/x f":              "sort -o writes its output file",
+	"echo hi >\"/repo/x\ny\"":            "a quoted newline hid the redirect from the old pattern; the target is in source",
+	"git diff --output=/repo/src/x":      "git diff --output writes a file",
+	"/r/.whydiff/../src/a.ts":            "Write path normalised: it is /r/src/a.ts, outside .whydiff",
 }
 
 // goldenKey is the command or file path a golden case is about.
@@ -203,16 +215,16 @@ func deny(t *testing.T, cmd string) {
 // &&/|/; chains and diff-reading the run actually issues) are auto-approved, while
 // anything that writes source, deletes, reaches the network, substitutes commands, or
 // touches a secret defers to the normal prompt.
-func TestNodeFormContract(t *testing.T) {
-	// the commands a real run issues (from the first-run report)
-	allow(t, "node "+root+"/scripts/gather.mjs --repo "+repo)
-	allow(t, "node "+root+"/scripts/gather.mjs --repo "+repo+" --ref HEAD~1..HEAD")
-	allow(t, "mkdir -p .whydiff && node "+root+"/scripts/manifest.mjs --repo "+repo+" > "+repo+"/.whydiff/manifest.json && git -C "+repo+" diff > "+repo+"/.whydiff/diff.patch && node "+root+"/scripts/timing.mjs log deterministic_done --repo "+repo+" && wc -l "+repo+"/.whydiff/diff.patch")
+func TestRunCommandsContract(t *testing.T) {
+	// the commands a real run issues (from the first-run report), in the binary form the skill uses
+	allow(t, bin+" gather --repo "+repo)
+	allow(t, bin+" gather --repo "+repo+" --ref HEAD~1..HEAD")
+	allow(t, "mkdir -p .whydiff && "+bin+" manifest --repo "+repo+" > "+repo+"/.whydiff/manifest.json && git -C "+repo+" diff > "+repo+"/.whydiff/diff.patch && "+bin+" timing log deterministic_done --repo "+repo+" && wc -l "+repo+"/.whydiff/diff.patch")
 	allow(t, "git diff --stat --cached | tail -3")
 	allow(t, "cd "+scratch+" && sed -n '1900,2800p' "+repo+"/.whydiff/diff.patch > d3.txt && sed -n '2800,4051p' "+repo+"/.whydiff/diff.patch > d4.txt && wc -l d3.txt d4.txt")
 	allow(t, "cd "+scratch+` && awk '{ if (length($0) > 400) print substr($0,1,200) " ...[TRUNCATED " length($0) " chars]"; else print }' d4.txt > d4s.txt && wc -l d4s.txt && grep -n '^diff --git' d4s.txt`)
 	allow(t, `wc -l a/migration.sql shared/src/docker/index.ts && echo "=== migration ===" && cat a/migration.sql && echo "=== shared ===" && cat shared/src/docker/index.ts && git diff --no-index backend/x.ts shared/x.ts 2>/dev/null | head -60; git show HEAD:backend/x.ts > /tmp/old-dri.ts && diff /tmp/old-dri.ts shared/x.ts`)
-	allow(t, "node "+root+`/scripts/timing.mjs log run_start --repo `+repo+` --meta ref="working tree"`)
+	allow(t, bin+` timing log run_start --repo `+repo+` --meta ref="working tree"`)
 	allow(t, "git -C "+repo+" log --oneline -10")
 	allow(t, "gh pr diff 42")
 	allow(t, "open "+repo+"/.whydiff/review-map.html")
@@ -333,4 +345,12 @@ func TestRedirectsResolveAgainstCwd(t *testing.T) {
 	if Decide([]byte(`{"tool_name":"Bash","tool_input":{"command":"git diff > x"},"cwd":7}`), root) != "" {
 		t.Error("a numeric cwd must defer")
 	}
+}
+
+// retiredNodeForm reports a golden event running the pre-Go `node <root>/scripts/<x>.mjs` form,
+// which Node approved and the Go hook no longer does: the skill calls bin/whydiff, what is left
+// in scripts/ are maintainer tools (version.mjs rewrites the plugin's version files), and an
+// older plugin version that still calls node brings its own hook.
+func retiredNodeForm(evt json.RawMessage, root string) bool {
+	return root != "" && strings.Contains(string(evt), "node "+root+"/scripts/")
 }

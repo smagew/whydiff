@@ -59,6 +59,11 @@ func holes(t *testing.T) []hole {
 		{"node script path climbs out via a subdir", repo, "node /plugin/scripts/sub/../../../evil.mjs"},
 		{"node script in a subdir", repo, "node /plugin/scripts/sub/x.mjs"},
 		{"node run.mjs starts a paid nested claude run", repo, "node /plugin/scripts/run.mjs /repo"},
+		// The pre-Go `node <root>/scripts/<x>.mjs` form is retired: the skill calls bin/whydiff,
+		// and what is left in scripts/ are maintainer tools — version.mjs rewrites plugin.json.
+		{"retired node form: version.mjs rewrites the plugin's version files", repo, "node /plugin/scripts/version.mjs patch"},
+		{"retired node form: check-version.mjs", repo, "node /plugin/scripts/check-version.mjs"},
+		{"retired node form: a removed pipeline script", repo, "node /plugin/scripts/merge.mjs --repo /repo"},
 		{"bin run starts a paid nested claude run", repo, bin + " run /repo"},
 		// ── git that runs programs or writes ───────────────────────────────────────
 		{"git -c diff.external", repo, "git -c diff.external=/tmp/e diff"},
@@ -178,9 +183,6 @@ func TestPluginInAWritableLocationIsNotTrusted(t *testing.T) {
 		if DecideBash(r+"/bin/whydiff version", repo, r) != "" {
 			t.Errorf("binary of a plugin at %s allowed", r)
 		}
-		if DecideBash("node "+r+"/scripts/gather.mjs --repo /repo", repo, r) != "" {
-			t.Errorf("script of a plugin at %s allowed", r)
-		}
 	}
 }
 
@@ -253,16 +255,12 @@ func jsonQuote(s string) string {
 	return `"` + r.Replace(s) + `"`
 }
 
-// The pipeline must still run without a prompt: every command the whydiff skills issue
-// (both the binary form and the old node form), and the diff-reading the passes do.
+// The pipeline must still run without a prompt: every command the whydiff skills issue, and the
+// diff-reading the passes do.
 func pipelineCommands() []string {
 	b := bin
-	node := func(s string) string { return "node " + root + "/scripts/" + s + ".mjs" }
 	var cmds []string
-	for _, w := range []func(string) string{func(c string) string { return b + " " + c }, func(c string) string {
-		name, rest, _ := strings.Cut(c, " ")
-		return strings.TrimSpace(node(name) + " " + rest)
-	}} {
+	for _, w := range []func(string) string{func(c string) string { return b + " " + c }} {
 		cmds = append(cmds,
 			w("gather --repo /repo"),
 			w("gather --repo /repo --ref HEAD~1..HEAD"),
