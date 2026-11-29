@@ -35,16 +35,20 @@ The repo doubles as a plugin marketplace, so a normal persistent install works:
 /plugin install whydiff@whydiff
 ```
 
-Needs [Claude Code](https://docs.claude.com/en/docs/claude-code). The assembler's
-bundles (mermaid, highlight.js) install themselves on the first run. Later:
+Needs [Claude Code](https://docs.claude.com/en/docs/claude-code) and `git` — no Node or
+npm. The first run of a version downloads the plugin's `whydiff` binary from this repo's
+GitHub Release (a few MB, checked against the release's `SHA256SUMS`) into
+`~/.cache/whydiff/`; it carries the viewer and the diagram renderer. Later:
 `/plugin marketplace update whydiff` pulls a new version. Plugin skills are
 namespaced, so `/whydiff:whydiff` always works when the bare `/whydiff` is ambiguous.
 
 So a run doesn't ask a dozen times, the plugin ships a `PreToolUse` hook that
-auto-approves **only** its own pipeline: its bundled scripts, read-only `git`, writes
-inside `.whydiff/`, and opening the built map. Anything else — and any command with
-chaining or substitution — goes through the normal permission flow
-(`scripts/approve.mjs` is deliberately short and reviewable).
+auto-approves **only** its own pipeline: its own `whydiff` commands, read-only `git` and
+text tools with an allowlist of safe flags, writes inside `.whydiff/` or a temp
+directory, and opening the built map. A chain is approved only when every part of it
+is; command substitution, backgrounding and anything else go through the normal
+permission flow. The hook runs on every tool call while the plugin is installed, so it
+is held to a table of commands it must never allow (`internal/approve`).
 
 ## Use it
 
@@ -85,7 +89,7 @@ as they are.
 | What do I do at deploy time? | **Ops & risks** — env, migrations, deploy steps, and the blast radius outside the diff |
 | Does it follow this project's own conventions? | **Standards** — each finding with the convention it deviates from |
 | What is guaranteed now, and what is still uncovered? | **Tests** — fixed behaviours vs. gap analysis, not a coverage percent |
-| Was anything left unexplained? | The file manifest: N of N, proven by `validate.mjs` rather than asserted by the model |
+| Was anything left unexplained? | The file manifest: N of N, proven by `whydiff validate` rather than asserted by the model |
 
 A default run builds the first two tabs and Ops; the rest are one **Generate** click
 away, so a quick look stays quick.
@@ -125,7 +129,7 @@ Then pick where the work happens:
   their acceptance criteria, to [`/whydiff-work`](skills/whydiff-work/SKILL.md): one
   task at a time, ordinary permissions, and `verified` only with a command and its
   real output.
-- **In the map** — `serve.mjs --work` (opt-in) adds *do it in a worktree*: an agent
+- **In the map** — `whydiff serve --work` (opt-in) adds *do it in a worktree*: an agent
   works the task in a throwaway `git worktree`, never in your checkout, and hands
   back a patch you read before **apply** puts it in your tree.
 
@@ -138,8 +142,9 @@ dependency on Claude — so the review travels as a file, not as a link to somet
 you keep running:
 
 ```bash
-node scripts/assemble.mjs .whydiff/review-map.json --out review.html
-node scripts/assemble.mjs .whydiff/review-map.json --out review.html \
+W=~/.claude/plugins/marketplaces/whydiff/bin/whydiff   # the plugin's launcher (or the desktop app's executable)
+$W assemble .whydiff/review-map.json --out review.html
+$W assemble .whydiff/review-map.json --out review.html \
   --journal .whydiff                     # …with the notes and decisions baked in
 ```
 
