@@ -504,7 +504,7 @@ func decide(evt any, root string) (string, error) {
 		if fileOK(jsString(field(input, "file_path"))) {
 			return reasonFile, nil
 		}
-	case "Task":
+	case "Task", "Agent": // Claude Code 2.1.x names the subagent tool Agent; older versions, Task
 		if ownAgent.MatchString(jsString(field(input, "subagent_type"))) {
 			return reasonAgent, nil
 		}

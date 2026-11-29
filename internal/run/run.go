@@ -449,7 +449,7 @@ func (r *runner) pipeline(claudeCmd, prompt, pluginDir, repo string, timeoutMs f
 					r.log(msg)
 					// A pass (a Task subagent) or the merge step — the stages a host UI shows.
 					st := ""
-					if name == "Task" {
+					if name == "Task" || name == "Agent" { // Agent in Claude Code 2.1.x, Task before
 						st = strings.TrimPrefix(core.ToString(core.Or(core.Prop(in, "subagent_type"), "analyze")), "whydiff:")
 					} else if name == "Bash" && mergeRE.MatchString(core.ToString(core.Or(core.Prop(in, "command"), ""))) {
 						st = "merge"

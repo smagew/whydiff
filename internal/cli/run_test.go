@@ -36,7 +36,7 @@ type runFixture struct {
 	repos         map[string]string
 }
 
-var stubModes = []string{"good", "full", "lang", "sections", "empty", "bad", "fail", "crash", "spy", "sleep", "binmerge", "plugin"}
+var stubModes = []string{"good", "full", "lang", "sections", "empty", "bad", "fail", "crash", "spy", "sleep", "binmerge", "agent", "plugin"}
 
 func newRunFixture(t *testing.T) *runFixture {
 	t.Helper()
@@ -251,6 +251,22 @@ func TestRunMergeStageFromTheBinaryForm(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	for _, want := range []string{`@stage {"stage":"merge","status":"start"}`, `@stage {"stage":"merge","status":"done"}`} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("missing %s in:\n%s", want, errs)
+		}
+	}
+}
+
+// Claude Code 2.1.x names the subagent tool Agent (it was Task): the analysis passes it spawns
+// must still show as stages, or the app's progress bar never leaves "prepare".
+func TestRunAgentToolIsAStage(t *testing.T) {
+	f := newRunFixture(t)
+	repo := f.repos["main"]
+	code, _, errs := f.run(t, repo, "HEAD~1..HEAD", "--progress-json", "--quiet", "--no-assemble", "--claude-cmd", filepath.Join(f.stubs, "agent.sh"), "--plugin-dir", f.plugin)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	for _, want := range []string{`@stage {"stage":"classifier","status":"start"}`, `@stage {"stage":"classifier","status":"done"}`} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("missing %s in:\n%s", want, errs)
 		}

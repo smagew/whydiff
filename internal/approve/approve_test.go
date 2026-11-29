@@ -174,6 +174,14 @@ func TestNodeFormContract(t *testing.T) {
 	if Decide([]byte(`{"tool_name":"Task","tool_input":{"subagent_type":"general-purpose"}}`), root) != "" {
 		t.Error("foreign task should defer")
 	}
+	// Claude Code 2.1.x names the subagent tool Agent; the plugin's own passes must still run
+	// without a prompt, and a foreign agent still defers.
+	if Decide([]byte(`{"tool_name":"Agent","tool_input":{"subagent_type":"whydiff:classifier"}}`), root) == "" {
+		t.Error("whydiff agent (Agent tool) should allow")
+	}
+	if Decide([]byte(`{"tool_name":"Agent","tool_input":{"subagent_type":"general-purpose"}}`), root) != "" {
+		t.Error("foreign agent (Agent tool) should defer")
+	}
 	if Decide([]byte(`{"tool_name":"Write","tool_input":{"file_path":"/repo/.whydiff/review-map.json"}}`), root) == "" {
 		t.Error(".whydiff write should allow")
 	}

@@ -78,6 +78,13 @@ case "$mode" in
     say '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"m1"}]}}'
     say '{"type":"result","subtype":"success","result":"ok"}'
     ;;
+  agent)
+    # Subagents as current Claude Code names the tool (Agent; older versions called it Task).
+    map map.json
+    say '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a1","name":"Agent","input":{"subagent_type":"whydiff:classifier","description":"classify"}}]}}'
+    say '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a1"}]}}'
+    say '{"type":"result","subtype":"success","result":"ok"}'
+    ;;
   plugin)
     # Records which plugin the runner handed to claude.
     map map.json
