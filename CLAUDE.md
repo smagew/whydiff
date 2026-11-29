@@ -9,19 +9,24 @@ for the product rationale and `RELEASING.md` for the release flow.
 ## Commands
 
 ```bash
-make check            # contract validation + version guard + npm test + plugin validate
+make check            # go vet + go test, validate the example, version guard, npm test, plugin validate
+make go-build         # build the whydiff binary into bin/whydiff-local (the launcher prefers it)
+make bundles          # copy mermaid + highlight.js from node_modules for the binary to embed
 make run-<fixture>    # prepare a fixture and open Claude there with THIS working tree
 make serve-<fixture>  # serve a fixture's map with the live ask/Generate UI
+make app              # build the desktop app (Wails) into app/build/bin
 make bump BUMP=minor  # bump the version everywhere + open a CHANGELOG section
 make hooks            # install the pre-push version guard (.githooks)
 make screenshots-update  # re-record viewer screenshot baselines after a DELIBERATE visual change (tests/visual/README.md)
 make eval             # score the ANALYSIS on known fixtures — costs tokens, on demand only (evals/README.md)
 ```
 
-`npm test` runs the unit + Playwright suites (`tests/*.mjs`); `make check` adds
-`scripts/validate.mjs` and `claude plugin validate`. Run `make check` before every
-push. After changing `agents/*.md` or the skill, run `make eval` and compare the
-score — `npm test` cannot tell whether the analysis got worse.
+`go test ./...` covers the binary (every command, against golden files) and the desktop
+app's logic, including the PDF-comments end-to-end through a real Chrome. `npm test`
+runs the viewer's Playwright suites (`tests/*.mjs`, Node 20+) on HTML the Go binary
+assembles. Run `make check` before every push. After changing `agents/*.md` or the
+skill, run `make eval` and compare the score — the tests cannot tell whether the
+analysis got worse.
 
 ## Architecture
 
@@ -38,10 +43,22 @@ HTML viewer.
   none, so it runs on the session's model: every tab is built from its groups, edges
   and ops, and a cheaper model there degrades the whole map. All other passes are
   `sonnet`. Change one only with a before/after `make eval`.
-- `scripts/` — deterministic layer: `gather`/`manifest` (diff → manifest),
-  `merge.mjs` (agent outputs → one `review-map.json`, sets `generated`),
-  `assemble.mjs` (map + `templates/viewer.html` → self-contained HTML),
-  `serve.mjs` (the live ask/plan/Generate server), `validate.mjs`.
+- The deterministic layer is one Go binary, `whydiff <command>` (`cmd/whydiff`, the
+  command table in `internal/cli`). The plugin reaches it through `bin/whydiff`, a POSIX
+  launcher that runs the binary of the plugin's own version (`$WHYDIFF_BIN`, then
+  `bin/whydiff-local`, then a version-keyed cache, then a download from the GitHub
+  Release checked against `SHA256SUMS`). Commands: `gather`/`manifest`/`shards`
+  (diff → manifest, `internal/core`), `merge` (agent outputs → one `review-map.json`,
+  sets `generated`), `validate`, `assemble` (map + `templates/viewer.html` →
+  self-contained HTML, `internal/assemble`), `serve` (the live ask/plan/Generate
+  server, `internal/serve`), `review`/`rebind` (the review journal, `internal/review`),
+  `translate`, `timing`, `run` (headless runner for the app and CI), `approve` (the
+  PreToolUse hook, `internal/approve`).
+- `internal/jsl` runs `templates/viewer-logic.mjs` — the logic the viewer and the
+  generator share (translation, normalizeMap…) — in goja, so there is one source of truth.
+- `app/` — the desktop app (Wails v2, the React renderer in `app/src/renderer`). Its
+  executable is also the `whydiff` CLI; the main-process logic is in `internal/desktop`,
+  the PDF export in `internal/desktop/pdf`.
 - `templates/viewer.html` — the whole viewer (CSS + JS + i18n) in one file.
 - `schema/review-map.schema.json` — the generator↔viewer contract. Everything the
   map carries is documented there.
@@ -119,7 +136,14 @@ overflowed the screen). "It renders" and "the number changed" are not acceptance
 - **Version = release contract.** The plugin cache is keyed by version: a change
   that ships must bump `plugin.json` (+ `package.json`, `marketplace.json`) in the
   **same PR**, or installed users never see it. `make bump` does all four places;
-  `scripts/check-version.mjs` enforces it (pre-push hook + CI).
+  `scripts/check-version.mjs` enforces it (pre-push hook + CI). The version also keys
+  the binary: the launcher downloads `v<version>`'s release assets, which `release.yml`
+  builds (5 platforms + `SHA256SUMS`) before it creates the release.
+- **Golden files are the Go side's contract.** Each command's tests compare against
+  committed goldens (captured from the Node scripts before they were removed). A
+  deliberate output change — including any edit to `templates/viewer.html`,
+  `viewer-logic.mjs` or `agents/*.md`, which the goldens embed — is refreshed with
+  `WHYDIFF_UPDATE_GOLDEN=1 go test ./...`; read the diff of the goldens before committing.
 - **Git identity.** This is a personal repo (`github.com/smagew/whydiff`); commit
   and push as **smagew** over SSH. The `gh` CLI here is signed in as the work
   account — do **not** use it for whydiff PRs, releases, or branch settings.

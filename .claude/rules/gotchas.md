@@ -33,7 +33,7 @@ future agents (and you) read this before touching the area.
 - **A translation is a catalog over the map, never a rewrite.** `translatableStrings`
   (templates/viewer-logic.mjs) is the one list of reader-facing text; a new prose field in
   the schema must be added to its `TEXT_PATHS` or it stays untranslated. Diagrams are baked
-  per language by assemble.mjs into `<template data-dg-lang>`, swapped in at startup before
+  per language by `whydiff assemble` into `<template data-dg-lang>`, swapped in at startup before
   anything reads the cards. Node anchors key by the ORIGINAL label (`labelOrigin`), or notes
   vanish when the language changes. An ER relation label is bare in the source: once
   translated into several words it must be quoted, or the diagram falls back.
@@ -54,8 +54,8 @@ future agents (and you) read this before touching the area.
   `app/src/renderer/styles.css` with the same rules it applies to the viewer (radius ≤ 5px,
   font ≥ 13px, weights 400/500, colour literals only above the `* { box-sizing… }` marker,
   shadows only on the named overlays, a `prefers-reduced-motion` block). Both appearances
-  live in that one token block — Electron drives the renderer's `prefers-color-scheme` from
-  `nativeTheme.themeSource`, so the Light/Dark/System switch needs no class plumbing, and a
+  live in that one token block — the app sets the window appearance (see Desktop app), which drives
+  the renderer's `prefers-color-scheme`, so the Light/Dark/System switch needs no class plumbing, and a
   colour hard-coded outside the block silently breaks one of the two themes.
 - **Design test is a hard gate.** `tests/design.mjs` fails the build on: any
   single `border-radius` > 5px, any `font-size` < 13px, `text-transform: uppercase`,
@@ -106,100 +106,128 @@ future agents (and you) read this before touching the area.
 - **The PDF pipeline has a written contract.** `docs/pdf-export.md` holds the acceptance
   checklist, the locator-glyph mechanism, and every invariant tied to the test that
   enforces it. Change the pipeline only with that file open, and update it in the same PR.
-- **Chromium print cannot make comment annotations.** `window.print`/`page.pdf`/Electron
-  `printToPDF` are one engine that preserves only *link* annotations. Real PDF comments are
-  produced after printing: a painted-but-invisible locator glyph → `pdfjs` readback of its
-  real position → `pdf-lib` `/Text`. Do not try to compute PDF coordinates from the DOM —
+- **Chromium print cannot make comment annotations.** `window.print`/`page.pdf`/Chrome
+  `Page.printToPDF` are one engine that preserves only *link* annotations. Real PDF comments
+  are produced after printing: a painted-but-invisible locator glyph → pdfjs readback of its
+  real position → pdfcpu `/Text`. Do not try to compute PDF coordinates from the DOM —
   Chromium's paginated layout (forced page breaks, diagram fit-scaling) is not exposed to JS.
+- **The desktop app prints with the user's Chrome/Chromium/Edge** (chromedp), not with its
+  own WebView: Wails v2 can only open the system print dialog, and WebKit paginates
+  differently from the engine this contract was tuned on. Without a Chromium browser the
+  export says so and offers the system print dialog, without comments.
+- **Read the tokens back with pdfjs IN that Chrome, not with a Go PDF library.** Chrome embeds
+  subset CID fonts; `github.com/ledongthuc/pdf` returned glyph ids instead of text and found 0
+  of 4 locators (a prototype with plain Helvetica had passed, which is why it looked fine).
+  `internal/desktop/pdf` runs the same `locateTokens` algorithm in a second tab of the browser
+  that printed, with the embedded pdfjs build (`make pdfjs`).
 - **The locator glyph must be PAINTED, and styled inline only.** `display:none`/`opacity:0`/
   `font-size:0` drop it from the PDF text stream, so readback can't find it — hide it by
   paper colour instead. And style it via `element.style`, never a stylesheet rule, or the
   design gate (`tests/design.mjs`: font ≥ 13px, hex only in the token block) fails.
 - **The locator token must be LETTERS ONLY — no digits.** In some print fonts (the diagram
-  caption font, under Electron `printToPDF`) the digit glyphs lose their ToUnicode mapping and
-  read back from the produced PDF as NUL, so `WDX000WDX` becomes `WDX\0\0\0WDX` and is never
-  found → zero comments, notes silently dropped. This reproduced ONLY on real Electron
-  printToPDF, never on Playwright `page.pdf()` — so it slipped past the e2e; `tests/print-pdf.mjs`
-  now asserts the token matches `^WDX[A-Za-z]+WDX$`. To debug the packaged engine, drive
-  `webContents.printToPDF` from a tiny `electron <script.cjs>` headless run and read the token
-  back with pdfjs — that's how this was caught.
-- **ESM-only deps crash the PACKAGED app at launch.** The main process is bundled to CJS, so a
-  static `import` of an ESM-only module (pdfjs-dist v4 is `.mjs`-only) becomes a top-level
-  `require()` of a `.mjs` → `ERR_REQUIRE_ESM`, and the app dies on start (not just on the PDF
-  feature). Node/Playwright tests never catch this — only a real bundle does. Load such deps
-  with a runtime `import(/* @vite-ignore */ …)` and `asarUnpack` them. `app/test/packaging.test.mjs`
-  builds the bundle and guards it; this shipped once (whydiff 0.9.0) before the guard existed.
-- **pdfjs in Node: keep `getDocument` options minimal.** `{ data, verbosity: 0 }` works;
-  adding `isEvalSupported`/`useSystemFonts` pushes it onto a worker-transfer path that throws
-  `DataCloneError` under the fake worker.
+  caption font, under Electron's `printToPDF`) the digit glyphs lost their ToUnicode mapping
+  and read back as NUL, so `WDX000WDX` became `WDX\0\0\0WDX` and was never found → zero
+  comments, notes silently dropped. It reproduced only on the packaged engine, never on
+  Playwright `page.pdf()`; `tests/print-pdf.mjs` asserts the token matches `^WDX[A-Za-z]+WDX$`.
+  Debug a print engine by printing from it directly and reading the token back, not by
+  reasoning from the DOM.
 - **`beforeprint` fires during printing and re-runs the note build.** Under the desktop
   comment path the body carries `.wdx-comments` and the handler skips the rebuild — otherwise
   it re-adds inline footnotes and fights the comment placement. Do not remove that guard.
-- **The e2e is not in `npm test`.** `tests/pdf-comments.mjs` imports the app's annotate module,
-  so it spans both dep trees; run it with `make pdf-e2e` (CI: the `pdf-comments-e2e` job). The
-  cheaper suites (`print-pdf.mjs`, `app/test/pdf-annotate.test.mjs`) never print — only the
-  e2e proves a note survives a real print and lands on the right page.
+- **The e2e is a Go test.** `go test ./internal/desktop/pdf` prints the fixture through the
+  real Chrome, places the comments and asserts every item of the old `tests/pdf-comments.mjs`;
+  it skips (says so) when no Chrome is installed. The cheaper `tests/print-pdf.mjs` never
+  prints — only the e2e proves a note survives a real print and lands on the right page.
 - **Diagram comments pin to the caption, not the node** — by design (the glyph never goes
   inside the fit-scaled SVG). Text-selection comments pin exactly. Don't "fix" this without a
   robust in-SVG anchor.
 
-## Desktop app (`app/`)
+## Desktop app (`app/`, Wails v2)
 
 - **Asking the login shell for PATH is slow — never on the critical path.** `$SHELL -lic`
   costs whatever the user's rc files cost (~0.8s here, seconds on a heavy zshrc). The window
-  opens on `quickPath()` (inherited PATH ∪ the usual bin dirs) and `pathReady` resolves the
-  real one in the background; anything that spawns `claude`/`git` — analyze, clone, the
-  preflight — must `await pathReady` first, or it reports a false "not found".
-- **Electron is the only way to test the theme.** Playwright's `colorScheme` emulation proves
-  the CSS, not the wiring: the app's Light/Dark/System switch works through
-  `nativeTheme.themeSource`, which only exists in a real Electron run. Drive it with a tiny
-  `electron <script.cjs>` harness that requires `out/main/index.js`, calls the IPC, and reads
-  `getComputedStyle(document.body).backgroundColor` back.
+  opens on `QuickPath()` (inherited PATH ∪ the usual bin dirs) and `StartPathResolve()`
+  resolves the real one in the background; anything that spawns `claude`/`git` — analyze,
+  clone, the preflight — must `Wait()` for it first, or it reports a false "not found".
+- **Wails v2 has one window per process.** Each map window is its own process
+  (`<app> __map-window --analysis <id>`) that runs `whydiff serve` and proxies it through the
+  Wails asset server, so the page keeps the app's origin and the bindings work. Its bridge
+  script defines `window.whydiff.exportPdf` before the viewer runs — that, not the user agent,
+  is how the viewer knows it is in the app (`IN_APP`).
+- **Wails v2's theme calls do nothing on macOS.** The Light/Dark/System switch sets the
+  NSApp/window appearance through cgo (`app/theme_darwin.go`), the equivalent of Electron's
+  `themeSource`. Playwright's `colorScheme` emulation proves the CSS, not this wiring: check
+  it in the real app (`make app-selftest` builds a scripted driver that snapshots the real
+  WKWebView; it is excluded from release builds).
+- **`screencapture` fails from a terminal without screen-recording permission** ("could not
+  create image from display"). Use the self-test build's in-app snapshots instead.
+- **The app executable is the whydiff CLI.** Started with a command it dispatches
+  `internal/cli`; an analysis it starts sets `WHYDIFF_BIN=<itself>` so the plugin's launcher
+  runs the app, and the plugin files are embedded and extracted to a version-keyed cache.
 - **A stretched link cannot wrap another control.** The project row opens the project AND has
   a Remove button. A `<button>` row wrapping a `<span onClick>` looked fine and was
   unreachable by keyboard; a button inside a button is invalid. The row is a plain element,
   the name is a button with a stretched `::after`, and Remove is a sibling button with
   `z-index` above it.
 
-## Generator (`scripts/`, `agents/`, `skills/`)
+## Generator (`internal/`, `cmd/whydiff`, `agents/`, `skills/`)
 
-- **The assemble/serve goldens embed the viewer.** `internal/assemble` and `internal/serve`
-  compare the Go output with goldens captured from the Node scripts, and those goldens contain
-  `templates/viewer.html`, `viewer-logic.mjs` and `storyboard-icons.json` (bundles and version
-  are masked). After editing any of them, re-run `node tools/golden/assemble.mjs` and
-  `node tools/golden/serve.mjs` (Node 17, the version the core goldens' JSON.parse messages come
-  from), or `go test` fails on a diff that is only the template. `WHYDIFF_PARITY=1 npm test`
-  also checks every map the JS suites assemble, byte for byte, against assemble.mjs.
-- **`make bundles` before building the binary.** `bundles/` is a directory, so before it was
-  `.PHONY` the target was silently "up to date" and a binary built without mermaid rendered
-  every diagram as source text. `tests/whydiff-bin.mjs` copies the bundles itself.
-
+- **Golden files are the contract, and they embed the templates.** Every command's tests
+  compare against committed goldens (captured from the Node scripts before their removal;
+  JSON.parse errors keep V8's wording, outputs keep JSON.stringify's key order and escaping —
+  use `internal/ojson`, never bare `encoding/json`, for anything written). The assemble, serve,
+  translate and jsl goldens contain `templates/viewer.html`, `viewer-logic.mjs`,
+  `storyboard-icons.json` and `agents/*.md`, so after editing any of them run
+  `WHYDIFF_UPDATE_GOLDEN=1 go test ./...` and read the golden diff before committing.
+- **JS semantics hide in ported code.** String length and slicing are UTF-16 code units, `trim`
+  and regex `\s` use JS's whitespace set (`internal/jsstr`), `localeCompare` follows the
+  process locale (x/text collation; a few locales differ from ICU and are pinned as known
+  differences), and integer-like object keys sort first. Port a JS expression only with these
+  in mind, and pin it with a golden.
+- **The Write tool turns `\uXXXX` inside Go backtick strings into the raw character.** Write
+  such literals as rune numbers (`0x2028`) or double-quoted escapes, and grep for the raw
+  character after writing.
+- **`make bundles` before building the binary.** The binary embeds mermaid and highlight.js
+  from `bundles/` (copied from node_modules, not committed). Without them it still builds and
+  every diagram renders as source text. `tests/whydiff-bin.mjs` copies the bundles itself.
+- **Byte-compared fixtures keep their line endings.** `core.autocrlf=input` stripped the CRs
+  from the CRLF fixture on commit — a fresh clone would have failed its case.
+  `.gitattributes` marks `internal/*/testdata/**` as `-text`.
+- **The approve hook runs on EVERY tool call in every session with the plugin**, not only
+  during /whydiff. It auto-approved writes into source and running programs until the Go
+  port (`git -c diff.external=…`, `echo x>/src/f`, `sed -E -i`). It now lexes like bash (every
+  unquoted `>`/`<` is an operator; newlines, escapes and comments as bash reads them), checks
+  write targets after cleaning the path, and allows only known-safe flags per tool. Add a
+  command to it only with a failing "must not allow" row first (`internal/approve/security_test.go`)
+  and the pipeline regression table still green.
+- **Claude Code names the subagent tool `Agent`** (2.1.x; it was `Task`). The hook matcher,
+  the approve decision and run's stage detection accept both — keep it that way.
 - **`.whydiff/` outlives a run.** A map from yesterday sits there until it is overwritten, so
-  "the file exists" proves nothing about this run. `run.mjs` checks the diff is non-empty
+  "the file exists" proves nothing about this run. `whydiff run` checks the diff is non-empty
   before starting Claude and refuses a map whose mtime did not move. A clean working tree on
   a committed branch once failed with 26 "not in the diff" errors from exactly this.
-- **`serve.mjs` assembles once at startup.** It builds the served HTML from the
-  template when it boots (and on a generate). Editing `templates/viewer.html` while
-  a `serve`/`serve-<fixture>` is running shows nothing until you restart it.
-- **The schema is enforced, not just documented.** `scripts/schema-check.mjs` holds
-  every map to `schema/review-map.schema.json` (required fields, types, enums) inside
-  `validateStructure`, so `merge.mjs` and `validate.mjs` refuse a drifted map. Before it,
-  only cross-references were checked: a map whose groups had only `{ id, files }` passed
-  as "valid" and the viewer printed "undefined" as every group heading; object-form
-  `ops.migrations` printed "[object Object]". `assemble.mjs` only warns, so an old saved
-  map still opens; the viewer's `normalizeMap` makes it render. A new schema keyword
-  must be implemented in the checker (`tests/schema-check.mjs` fails otherwise).
+- **`whydiff serve` assembles once at startup.** It builds the served HTML from the template
+  embedded in the binary when it boots (and on a generate). Editing `templates/viewer.html`
+  shows nothing until you rebuild the binary (`make go-build`) and restart the server.
+- **The schema is enforced, not just documented.** The schema checker in `internal/core`
+  holds every map to `schema/review-map.schema.json` (required fields, types, enums) inside
+  `ValidateStructure`, so `merge` and `validate` refuse a drifted map. Before it, only
+  cross-references were checked: a map whose groups had only `{ id, files }` passed as
+  "valid" and the viewer printed "undefined" as every group heading; object-form
+  `ops.migrations` printed "[object Object]". `assemble` only warns, so an old saved map still
+  opens; the viewer's `normalizeMap` makes it render. A new schema keyword must be
+  implemented in the checker (its test fails otherwise).
 - **`GROUPS:` means `narrative.groups` is mandatory.** A classifier given `GROUPS:` emits
   `{ id, files }` only, by design; the group's name/role/why then exist nowhere but in
-  the orchestrator's `narrative.json`. `merge.mjs` refuses the map and says so.
+  the orchestrator's `narrative.json`. `merge` refuses the map and says so.
 - **`generated` must match content.** The viewer treats a section as present iff
-  it's in `map.generated`. `merge.mjs` ties `story`→`generated` to the story array
+  it's in `map.generated`. `merge` ties `story`→`generated` to the story array
   being non-empty; keep any new lazy section's presence and its `generated` entry
   in step, or the viewer shows a Generate button over real content (or vice-versa).
-- **A lazy section = one file + one SECTIONS entry.** To add a Generate-able pass:
-  an `agents/<name>.md` that prints the section's keys, plus a line in `SECTIONS`
-  in `serve.mjs` (`{ agent, keys }`). The generic path folds `keys` into the map
-  and marks `generated`. The classifier is core; don't put lazy output there.
+- **A lazy section = one file + one Sections entry.** To add a Generate-able pass:
+  an `agents/<name>.md` that prints the section's keys, plus an entry in `Sections` in
+  `internal/serve/generate.go` (`{ agent, keys }`). The generic path folds `keys` into the
+  map and marks `generated`. The classifier is core; don't put lazy output there.
 - **Private polygon is unnamed.** The real test-bed repo (hydron) is private:
   never name it in shipped files, examples, or fixtures. `PLAN.md` calls it "the
   private test-bed project". Leak-scan runs in `make bump`'s release path.
@@ -209,8 +237,12 @@ future agents (and you) read this before touching the area.
 - **Version-keyed plugin cache.** Installed users get an update only when
   `plugin.json`'s version changes. Merging code to main without a bump reaches
   nobody (this actually happened — 0.10.2 code shipped invisibly). `make bump` +
-  the `version-guard` prevent it.
+  the `version-guard` prevent it. The binary is keyed by the same version: the launcher
+  downloads `v<version>`'s release assets, so a plugin release without its binaries cannot
+  run — `release.yml` builds them before it creates the release.
 - **`gh` is the wrong account here.** `gh` is signed in as the work account
   (alishervertex); whydiff is smagew's. `git push` uses the smagew SSH key
   (correct), but `gh pr create` / release / repo-settings via `gh` would act as the
   wrong identity. Push the branch; open PRs and toggle repo settings as smagew.
+- **Playwright needs Node 20+.** The default `node` on this machine is 17; run `npm test`
+  with a newer one (`PATH=~/.nvm/versions/node/v22.11.0/bin:$PATH`).
