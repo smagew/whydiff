@@ -13,3 +13,11 @@ playwright-report/
 bundles/*.js
 /bin/whydiff-local
 /bin/whydiff-local.exe
+# the desktop app (Wails): build output, the renderer bundle, the embedded pdfjs build
+/app/build/bin/
+/app/frontend-dist/*
+!/app/frontend-dist/README.md
+/internal/desktop/pdf/pdfjs/*
+!/internal/desktop/pdf/pdfjs/README.md
+/app/build/wailsjs/
+/app/package.json.md5

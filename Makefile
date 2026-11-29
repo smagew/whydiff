@@ -19,7 +19,7 @@ FIXDIR     ?= $(HOME)/.cache/whydiff/fixtures
 export WHYDIFF_FIXTURES := $(FIXDIR)
 EXAMPLE    := examples/rate-limit/review-map.json
 
-.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update
+.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test
 .DEFAULT_GOAL := help
 
 help: ## show this help
@@ -42,6 +42,27 @@ bundles: ## copy the browser bundles the Go binary embeds (mermaid, highlight.js
 
 go-build: bundles ## build the whydiff binary into bin/whydiff-local (the launcher bin/whydiff prefers it)
 	go build -trimpath -o bin/whydiff-local ./cmd/whydiff
+
+pdfjs: ## copy the pdfjs browser build the desktop app embeds (PDF comments) from app/node_modules
+	@test -f app/node_modules/pdfjs-dist/build/pdf.min.mjs || { echo "run (cd app && npm ci) first"; exit 1; }
+	cp app/node_modules/pdfjs-dist/build/pdf.min.mjs app/node_modules/pdfjs-dist/build/pdf.worker.min.mjs internal/desktop/pdf/pdfjs/
+	cp app/node_modules/pdfjs-dist/LICENSE internal/desktop/pdf/pdfjs/LICENSE
+
+# The desktop app (Wails v2, app/): one executable that is also the whydiff CLI. `wails` is
+# github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 (go install it once).
+# APP_VERSION stamps the app's version (the release workflow passes the app-v* tag's).
+APP_VERSION ?= $(shell node -p "require('./app/package.json').version")
+app: bundles pdfjs ## build the desktop app into app/build/bin (macOS: whydiff.app)
+	cd app && wails build -clean -trimpath -m -ldflags "-X main.version=$(APP_VERSION)"
+
+app-dev: bundles pdfjs ## run the desktop app with a live-reloading renderer
+	cd app && wails dev -m
+
+app-selftest: bundles pdfjs ## build the app with the scripted self-test driver (app/selftest_darwin.go; never ship it)
+	cd app && wails build -clean -trimpath -m -tags selftest -ldflags "-X main.version=$(APP_VERSION)"
+
+app-test: ## the desktop app's Go tests, plus the PDF e2e (skips without Chrome)
+	go test ./internal/desktop/... ./app/...
 
 go-test: ## vet + test the Go side
 	go vet ./...
