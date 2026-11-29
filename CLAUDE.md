@@ -12,6 +12,7 @@ for the product rationale and `RELEASING.md` for the release flow.
 make check            # go vet + go test, validate the example, version guard, npm test, plugin validate
 make go-build         # build the whydiff binary into bin/whydiff-local (the launcher prefers it)
 make bundles          # copy mermaid + highlight.js from node_modules for the binary to embed
+make goldens          # refresh the golden files after a DELIBERATE output change, then compare
 make run-<fixture>    # prepare a fixture and open Claude there with THIS working tree
 make serve-<fixture>  # serve a fixture's map with the live ask/Generate UI
 make app              # build the desktop app (Wails) into app/build/bin
@@ -143,7 +144,8 @@ overflowed the screen). "It renders" and "the number changed" are not acceptance
   committed goldens (captured from the Node scripts before they were removed). A
   deliberate output change — including any edit to `templates/viewer.html`,
   `viewer-logic.mjs` or `agents/*.md`, which the goldens embed — is refreshed with
-  `WHYDIFF_UPDATE_GOLDEN=1 go test ./...`; read the diff of the goldens before committing.
+  `make goldens` (`WHYDIFF_UPDATE_GOLDEN=1 go test ./...`, refused under CI); read the diff of
+  the goldens before committing.
 - **Git identity.** This is a personal repo (`github.com/smagew/whydiff`); commit
   and push as **smagew** over SSH. The `gh` CLI here is signed in as the work
   account — do **not** use it for whydiff PRs, releases, or branch settings.

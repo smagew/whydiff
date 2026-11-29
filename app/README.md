@@ -1,43 +1,34 @@
 # whydiff desktop (app/)
 
-A desktop host for whydiff — pick a project, browse its changes, run a review map,
-all in one window on macOS/Linux/Windows. Electron (electron-vite + React). See
-[`../docs/desktop-app.md`](../docs/desktop-app.md) for the full plan and phases.
-
-**Status: Phase 2** — the shell and the project list. Add a local folder or a GitHub
-URL; the choice is remembered and shown on the next launch. Selecting a project to
-run a review is Phase 3.
+The desktop host for whydiff — pick a project (a local folder or a GitHub URL), browse its
+commits and pull requests, run a review map and read it, all in one window on
+macOS/Linux/Windows. Wails v2 (Go) with the React renderer in `src/renderer`. The executable is
+also the `whydiff` CLI. Architecture and history: [`../docs/desktop-app.md`](../docs/desktop-app.md).
 
 ## Develop
 
+From the repository root:
+
 ```bash
-cd app
-npm install
-npm run dev      # launch the app with hot reload
-npm test         # the projects store (runs under plain node)
-npm run build    # compile main/preload/renderer to out/
+(cd app && npm ci)                                   # the renderer (Vite + React) and pdfjs
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+make app-dev     # run the app with a live-reloading renderer
+make app         # build app/build/bin (macOS: whydiff.app)
+make app-test    # the Go tests of the app and internal/desktop, incl. the PDF e2e (needs Chrome)
 ```
 
-To actually launch a build, Electron's native ABI may differ from your Node's; if a
-native module is ever added back, run `electron-rebuild`. The current store has **no
-native dependency** (see below), so `npm run dev` works out of the box.
+`make app` first runs `make bundles` (mermaid, highlight.js) and `make pdfjs` (the pdfjs build
+the PDF export runs inside Chrome); both copy from `node_modules` and are not committed.
 
 ## Layout
 
 ```
-src/main/index.js     Electron main: window, IPC handlers (projects add/list/remove)
-src/main/store.mjs    the projects store (a factory over a file path — testable in node)
-src/preload/index.js  the only bridge to the page: window.api.{listProjects, addLocal, …}
-src/renderer/         the React UI (App.jsx: the project list + add controls)
-test/store.test.mjs   the store contract
+*.go                    the Wails main: windows, bindings (App, MapApp), dialogs, appearance
+src/renderer/           the React UI; bridge.js maps window.api onto the Wails bindings
+../internal/desktop/    store, settings (token in the OS keychain), git, GitHub, updates,
+                        window state, PATH, the embedded plugin; pdf/ is the PDF export
+test/renderer.test.mjs  the renderer's pure logic (runs in the root npm test)
 ```
 
-## Storage note
-
-The projects store is a **plain JSON file** in the app's user-data dir — no native
-dependency, so it builds and runs identically on every OS with no compile step. (The
-initial plan named better-sqlite3, but its native module segfaulted under this
-Node/Electron ABI, and Electron's bundled Node has no built-in `sqlite`.) A real
-SQLite index earns its place in **Phase 4** — querying saved analyses across projects
-— behind the same `openStore()` interface, once an Electron-compatible option is
-picked.
+The projects store is a plain JSON file in the app's data directory (the same file the
+Electron build wrote, so projects carry over).

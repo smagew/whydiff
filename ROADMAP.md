@@ -25,14 +25,14 @@ host-specific:
 - **The contract** — `schema/review-map.schema.json`, the `review-map.json` that
   every pass writes and the viewer reads. This is the real interface, and the main
   lever for reaching more tools.
-- **The renderer** — `templates/viewer.html` plus `scripts/assemble.mjs` and
-  `scripts/serve.mjs`. Given a valid `review-map.json`, they produce and serve the
+- **The renderer** — `templates/viewer.html` plus `whydiff assemble` and
+  `whydiff serve` (one Go binary). Given a valid `review-map.json`, they produce and serve the
   self-contained map with no knowledge of who generated it.
 
 **Host-specific (thin, per-integration):**
 - Orchestration — the `skills/` SKILL.md that sequences the passes.
 - Spawning the passes as that host's subagents.
-- The permission/approve glue (`hooks/`, `scripts/approve.mjs` for Claude Code).
+- The permission/approve glue (`hooks/`, `whydiff approve` for Claude Code).
 
 The bet: keep the split honest and a new host is a thin adapter — sequence the
 same prompts, write the same JSON, hand it to the same assembler — not a fork.
@@ -126,9 +126,9 @@ better on first contact. Close that gap:
 - More host integrations once the Codex one has paid for the abstraction.
 - **A desktop app** — a host over the core: pick a project (local or a GitHub URL),
   browse its commits/PRs, run whydiff on any of them, and keep a saved, searchable
-  index of analyses, all in one window on macOS/Linux/Windows. Reuses `serve.mjs` as
-  the viewer; its precondition is the standalone runner above. Full plan, stack
-  decision (Electron for the MVP), and MVP sequence in
+  index of analyses, all in one window on macOS/Linux/Windows. Reuses `whydiff serve` as
+  the viewer. Shipped — first on Electron, now on Wails v2 with the Go binary; plan,
+  stack decisions and history in
   [`docs/desktop-app.md`](docs/desktop-app.md).
 - Small ops polish: a documented "serving over SSH" note + a `--no-open` mode
   (serve assumes it can open a local browser), and a documented way to clear

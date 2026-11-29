@@ -53,4 +53,4 @@ It was the first choice, but it has no script grader. Its graders read the
 agent's last message, the trace, or a produced file through regex or an LLM, and
 cannot run code against the output. The checks here need code: group
 membership, set equality on ops, path existence. The headless runner
-(`scripts/run.mjs`) already drives the real pipeline, so the evals reuse it.
+(`whydiff run`) already drives the real pipeline, so the evals reuse it.
