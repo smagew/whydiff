@@ -29,8 +29,12 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The Playwright image has no make: the same steps as `make bundles go-build`, spelled out.
       - name: Build the whydiff binary
-        run: make go-build
+        run: |
+          cp node_modules/mermaid/dist/mermaid.min.js bundles/mermaid.min.js
+          cp node_modules/@highlightjs/cdn-assets/highlight.min.js bundles/highlight.min.js
+          go build -trimpath -o bin/whydiff-local ./cmd/whydiff
 
       - name: Validate plugin and marketplace manifests
         run: npx --yes @anthropic-ai/claude-code plugin validate .

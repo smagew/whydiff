@@ -244,7 +244,7 @@ func TestAppendGolden(t *testing.T) {
 	for _, c := range g.Get("append").([]any) {
 		c := c.(*Obj)
 		name := c.Str("name")
-		dir := t.TempDir()
+		dir := linkedTempDir(t)
 		if pre, ok := c.Get("pre").(string); ok {
 			os.WriteFile(filepath.Join(dir, ReviewLog), []byte(pre), 0o644)
 		}
@@ -344,12 +344,26 @@ func mask(s, dir string) string {
 
 func itoa(i int) string { return numberToString(float64(i)) }
 
+// linkedTempDir is a temp dir reached through a symlink, on every OS. The goldens tell the path
+// as given (<dir>) from the symlink-resolved one Node's process.cwd() reports (<rdir>); macOS's
+// temp dir is a symlink by itself (/var → /private/var), Linux's is not, and without a link the
+// two collapse into one and the goldens fail there (they did, in CI).
+func linkedTempDir(t *testing.T) string {
+	t.Helper()
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	return link
+}
+
 func TestMigrateGolden(t *testing.T) {
 	g := loadGolden(t)
 	for _, c := range g.Get("migrate").([]any) {
 		c := c.(*Obj)
 		name := c.Str("name")
-		dir := t.TempDir()
+		dir := linkedTempDir(t)
 		if pre, ok := c.Get("pre").(string); ok {
 			os.WriteFile(filepath.Join(dir, ReviewLog), []byte(pre), 0o644)
 		}
@@ -457,7 +471,7 @@ func TestCLIGolden(t *testing.T) {
 		c := c.(*Obj)
 		name := c.Str("name")
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := linkedTempDir(t)
 			files := c.Obj("files")
 			for _, f := range files.Keys() {
 				os.WriteFile(filepath.Join(dir, f), []byte(files.Str(f)), 0o644)
