@@ -5,20 +5,28 @@ package pdf
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"syscall"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/pkg/edge"
-	"github.com/wailsapp/go-webview2/pkg/webview2"
 	"golang.org/x/sys/windows"
 )
 
 // Windows: a WebView2 (the Chromium-based system WebView Wails uses too) in a window that is
 // created but never shown, printed with ICoreWebView2_7.PrintToPdf — Chromium's own
 // print-to-PDF, the engine the old Chrome path used, so the pagination is the same.
+//
+// The PrintToPdf interfaces are called through their vtables here, NOT through go-webview2's
+// generated pkg/webview2: importing that package panics in its init on windows/amd64
+// ("compileCallback: argument size is larger than uintptr" — a callback with a non-pointer-sized
+// argument), which crashed every process linking it, the app included. Its vtable structs also
+// list only each interface's own methods, not the inherited ones, so their indices are wrong.
+// The indices below count the whole inheritance chain of WebView2.h.
 
 var (
 	user32               = windows.NewLazySystemDLL("user32.dll")
@@ -66,9 +74,64 @@ type winEngine struct {
 	queue  []func()
 }
 
-// printDone is the PrintToPdf completion handler; kept in a package variable so the collector
-// never frees what WebView2 holds.
-var printDone *webview2.ICoreWebView2PrintToPdfCompletedHandler
+// comCall calls method index of a COM object's vtable with this as the first argument and
+// returns the HRESULT. A float64 argument is passed as its bits: on windows/amd64 the runtime
+// also copies the first four arguments into XMM0-3, where the callee reads a double.
+func comCall(obj unsafe.Pointer, index int, args ...uintptr) uintptr {
+	vtbl := *(*unsafe.Pointer)(obj)
+	fn := *(*uintptr)(unsafe.Add(vtbl, uintptr(index)*unsafe.Sizeof(uintptr(0))))
+	hr, _, _ := syscall.SyscallN(fn, append([]uintptr{uintptr(obj)}, args...)...)
+	return hr
+}
+
+func failed(hr uintptr) bool { return int32(hr) < 0 }
+
+// Vtable indices (IUnknown's three methods first, then each interface of the chain in order).
+const (
+	navArgsIsSuccess      = 3  // ICoreWebView2NavigationCompletedEventArgs::get_IsSuccess
+	navArgsWebErrorStatus = 4  // …::get_WebErrorStatus
+	webview7PrintToPdf    = 80 // ICoreWebView2_7::PrintToPdf (3 + 58 + 7 + 5 + 4 + 2 + 1)
+	env6CreatePrintSet    = 14 // ICoreWebView2Environment6::CreatePrintSettings (3 + 5 + 1 + 2 + 1 + 2)
+	psPutOrientation      = 4  // ICoreWebView2PrintSettings::put_Orientation
+	psPutScaleFactor      = 6
+	psPutPageWidth        = 8
+	psPutPageHeight       = 10
+	psPutMarginTop        = 12
+	psPutMarginBottom     = 14
+	psPutMarginLeft       = 16
+	psPutMarginRight      = 18
+	psPutBackgrounds      = 20
+	psPutHeaderFooter     = 24
+)
+
+// pdfHandler is a minimal COM object implementing ICoreWebView2PrintToPdfCompletedHandler:
+// IUnknown + Invoke(errorCode HRESULT, isSuccessful BOOL). Every callback takes only
+// pointer-sized arguments. It lives in a package variable so the collector never frees what
+// WebView2 holds.
+type pdfHandler struct{ vtbl *[4]uintptr }
+
+var (
+	pdfHandlerVtbl = [4]uintptr{
+		windows.NewCallback(func(this, _ uintptr, out *uintptr) uintptr { // QueryInterface: we are what was asked for
+			*out = this
+			return 0
+		}),
+		windows.NewCallback(func(uintptr) uintptr { return 1 }), // AddRef
+		windows.NewCallback(func(uintptr) uintptr { return 1 }), // Release
+		windows.NewCallback(func(_, errorCode, ok uintptr) uintptr { // Invoke
+			switch {
+			case failed(errorCode):
+				emit(evPrintFailed, fmt.Sprintf("PrintToPdf failed: %s", syscall.Errno(errorCode)))
+			case int32(ok) == 0:
+				emit(evPrintFailed, "PrintToPdf did not write the file")
+			default:
+				emit(evPrinted, "")
+			}
+			return 0
+		}),
+	}
+	printDone = &pdfHandler{vtbl: &pdfHandlerVtbl}
+)
 
 func newEngine(w, h int) (engine, error) {
 	e := &winEngine{thread: windows.GetCurrentThreadId()}
@@ -112,9 +175,9 @@ func newEngine(w, h int) (engine, error) {
 		emit(evMessage, m)
 	}
 	wv.NavigationCompletedCallback = func(_ *edge.ICoreWebView2, args *edge.ICoreWebView2NavigationCompletedEventArgs) {
-		ok, err := (*webview2.ICoreWebView2NavigationCompletedEventArgs)(unsafe.Pointer(args)).GetIsSuccess()
-		if err == nil && !ok {
-			status, _ := (*webview2.ICoreWebView2NavigationCompletedEventArgs)(unsafe.Pointer(args)).GetWebErrorStatus()
+		var ok, status int32
+		if hr := comCall(unsafe.Pointer(args), navArgsIsSuccess, uintptr(unsafe.Pointer(&ok))); !failed(hr) && ok == 0 {
+			comCall(unsafe.Pointer(args), navArgsWebErrorStatus, uintptr(unsafe.Pointer(&status)))
 			emit(evLoadFailed, fmt.Sprintf("navigation failed (WebView2 web error status %d)", status))
 			return
 		}
@@ -181,16 +244,24 @@ func (e *winEngine) print(path string) {
 }
 
 // IIDs of the WebView2 interfaces PrintToPdf needs (WebView2.h).
-const iidEnvironment6 = "{e59ee362-acbd-4857-9a8e-d3644d9459a9}"
+const (
+	iidWebView2_7   = "{79c24d83-09a3-45ae-9418-487f32a58740}"
+	iidEnvironment6 = "{e59ee362-acbd-4857-9a8e-d3644d9459a9}"
+)
 
 // queryInterface asks a COM object for another of its interfaces; nil when it has none.
 func queryInterface(obj unsafe.Pointer, iid string) unsafe.Pointer {
 	if obj == nil {
 		return nil
 	}
-	vtbl := *(**[3]uintptr)(obj)
+	g, err := windows.GUIDFromString(iid)
+	if err != nil {
+		return nil
+	}
 	var out unsafe.Pointer
-	syscall.SyscallN(vtbl[0], uintptr(obj), uintptr(unsafe.Pointer(webview2.NewGUID(iid))), uintptr(unsafe.Pointer(&out)))
+	if failed(comCall(obj, 0, uintptr(unsafe.Pointer(&g)), uintptr(unsafe.Pointer(&out)))) {
+		return nil
+	}
 	return out
 }
 
@@ -205,51 +276,43 @@ func (e *winEngine) printToPdf(path string) error {
 	if err != nil {
 		return err
 	}
-	wv7 := (*webview2.ICoreWebView2)(unsafe.Pointer(core)).GetICoreWebView2_7()
-	env6 := (*webview2.ICoreWebView2Environment6)(queryInterface(unsafe.Pointer(e.wv.Environment()), iidEnvironment6))
+	wv7 := queryInterface(unsafe.Pointer(core), iidWebView2_7)
+	env6 := queryInterface(unsafe.Pointer(e.wv.Environment()), iidEnvironment6)
 	if wv7 == nil || env6 == nil {
 		return errors.New("this WebView2 Runtime cannot print to PDF — update Microsoft Edge WebView2")
 	}
-	ps, err := env6.CreatePrintSettings()
-	if err != nil {
-		return fmt.Errorf("print settings: %w", err)
+	var ps unsafe.Pointer
+	if hr := comCall(env6, env6CreatePrintSet, uintptr(unsafe.Pointer(&ps))); failed(hr) || ps == nil {
+		return fmt.Errorf("print settings: %s", syscall.Errno(hr))
 	}
-	for _, set := range []func() error{
-		func() error { return ps.PutOrientation(webview2.COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT) },
-		func() error { return ps.PutPageWidth(8.27) },
-		func() error { return ps.PutPageHeight(11.69) },
-		func() error { return ps.PutMarginTop(0.4) },
-		func() error { return ps.PutMarginBottom(0.4) },
-		func() error { return ps.PutMarginLeft(0.4) },
-		func() error { return ps.PutMarginRight(0.4) },
-		func() error { return ps.PutScaleFactor(1) },
-		func() error { return ps.PutShouldPrintBackgrounds(true) },
-		func() error { return ps.PutShouldPrintHeaderAndFooter(false) },
+	f := func(v float64) uintptr { return uintptr(math.Float64bits(v)) }
+	for _, set := range []struct {
+		index int
+		arg   uintptr
+	}{
+		{psPutOrientation, 0}, // COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT
+		{psPutPageWidth, f(8.27)},
+		{psPutPageHeight, f(11.69)},
+		{psPutMarginTop, f(0.4)},
+		{psPutMarginBottom, f(0.4)},
+		{psPutMarginLeft, f(0.4)},
+		{psPutMarginRight, f(0.4)},
+		{psPutScaleFactor, f(1)},
+		{psPutBackgrounds, 1},
+		{psPutHeaderFooter, 0},
 	} {
-		if err := set(); err != nil {
-			return fmt.Errorf("print settings: %w", err)
+		if hr := comCall(ps, set.index, set.arg); failed(hr) {
+			return fmt.Errorf("print settings (vtable %d): %s", set.index, syscall.Errno(hr))
 		}
 	}
-	printDone = webview2.NewICoreWebView2PrintToPdfCompletedHandler(&printHandler{})
-	if err := wv7.PrintToPdf(path, ps, printDone); err != nil {
-		return fmt.Errorf("PrintToPdf: %w", err)
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	hr := comCall(wv7, webview7PrintToPdf, uintptr(unsafe.Pointer(p)), uintptr(ps), uintptr(unsafe.Pointer(printDone)))
+	runtime.KeepAlive(p)
+	if failed(hr) {
+		return fmt.Errorf("PrintToPdf: %s", syscall.Errno(hr))
 	}
 	return nil
-}
-
-type printHandler struct{}
-
-func (*printHandler) QueryInterface(_, _ uintptr) uintptr { return 0 }
-func (*printHandler) AddRef() uintptr                     { return 1 }
-func (*printHandler) Release() uintptr                    { return 1 }
-func (*printHandler) PrintToPdfCompleted(errorCode uintptr, ok bool) uintptr {
-	switch {
-	case int32(errorCode) < 0:
-		emit(evPrintFailed, fmt.Sprintf("PrintToPdf failed: %s", syscall.Errno(errorCode)))
-	case !ok:
-		emit(evPrintFailed, "PrintToPdf did not write the file")
-	default:
-		emit(evPrinted, "")
-	}
-	return 0
 }
