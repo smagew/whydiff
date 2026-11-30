@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The print / PDF layout. A map assembled with a journal is loaded, print media is emulated,
 // and we assert the two kinds of review annotation travel into the PDF DIFFERENTLY:
-//  • QUESTIONS become an in-document link at their place → a "Questions" appendix (Chromium
-//    keeps # links as real PDF links), linked both ways.
+//  • QUESTIONS become an in-document link at their place → a "Questions" appendix (the print
+//    keeps # links as real PDF links, or the app restores them from link locators), linked both
+//    ways.
 //  • NOTES are comments on a place. In the browser print fallback each note prints as a
 //    footnote AT its place (not dumped in an appendix). The desktop Export-PDF path instead
 //    returns a locator manifest (window.__whydiffPreparePrint forComments) and suppresses the
@@ -56,7 +57,7 @@ ok(await disp('.content-tools') === 'none', 'the PDF button should be hidden on 
 await page.locator('#tabs .tab[data-pane="diagrams"]').click(); await page.waitForTimeout(120)
 
 // Outside the desktop app (this is a plain browser), the PDF button does NOT print: real PDF
-// export (notes as comments) needs the app's Chromium. It stays visible, carries an "app only"
+// export (notes as comments) needs the app's print engine. It stays visible, carries an "app only"
 // tooltip, and on click shows a popover with a download link — never window.print().
 ok(await page.locator('.content-pdf.app-only').count() === 1, 'in the browser the PDF button is marked app-only')
 ok((await text('.content-pdf .cp-tip')).length > 0, 'the button carries an app-only tooltip')
@@ -110,6 +111,17 @@ const linkOk = await page.evaluate(() => {
 })
 ok(linkOk === 'ok', `question links broken: ${linkOk}`)
 
+// No wasted first page: the first printed diagram must not force a page break before itself
+// (only diagrams after another one start a fresh page). Chromium drops a forced break at the very
+// start of the document, which hid this; WebKit — the desktop app's print engine on macOS —
+// honours it and printed a blank first page. The old `:first-of-type` exemption never matched:
+// the hidden .dg-tabs div comes first among the diagrams' siblings.
+const breaks = await page.evaluate(() => [...document.querySelectorAll('#pane-diagrams .diagram')]
+  .filter((d) => getComputedStyle(d).display !== 'none').map((d) => getComputedStyle(d).breakBefore))
+ok(breaks.length >= 2, `need at least two printed diagrams to check the breaks (got ${breaks.length})`)
+ok(breaks[0] !== 'page', `the first printed diagram must not force a page break before it (got ${breaks[0]}) — WebKit prints a blank first page`)
+ok(breaks.slice(1).every((b) => b === 'page'), `every later diagram starts on a fresh page (got ${breaks.join(', ')})`)
+
 // Interactive chrome drops in print.
 for (const sel of ['#tabs', '.rightcol', '.footstrip', '.askpanel', '#title', '.kicker']) {
   const d = await disp(sel)
@@ -137,6 +149,27 @@ ok(await page.locator('#pane-diagrams svg .wdx-loc-svg').count() >= 1, 'a diagra
 const glyphPainted = await page.evaluate(() => { const g = document.querySelector('#pane-diagrams svg .wdx-loc-svg'); const s = getComputedStyle(g); return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.fontSize) > 0 })
 ok(glyphPainted, 'the SVG locator must be painted (so it lands in the PDF text stream)')
 ok(await page.locator('.pn-inline-note').count() === 0, 'the inline note footnote must be suppressed in the comment path (the app makes a real PDF comment)')
+// The comment path also marks each in-document link (question [N] ↔ its appendix entry) so the
+// app can restore links an engine drops (WebKitGTK prints none). Tokens letters-only (as
+// above), every token in the page, painted, and taking no room (the print layout must not move).
+const linkMarks = await page.evaluate(() => {
+  const links = window.__whydiffPrintLinks?.() || []
+  const all = [...document.querySelectorAll('.wdx-loc')]
+  const find = (t) => all.find((g) => g.textContent === t)
+  const bad = []
+  for (const l of links) for (const t of [l.start, l.end, l.target]) {
+    const g = find(t)
+    if (!/^WDL[A-Z]+$/.test(t.replace(/KLDW$|TLDW$/, ''))) bad.push(`token ${t} is not letters-only`)
+    if (!g) { bad.push(`token ${t} is not in the page`); continue }
+    const s = getComputedStyle(g)
+    if (s.position !== 'absolute') bad.push(`${t} takes room in the layout`)
+    if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0' || !(parseFloat(s.fontSize) > 0)) bad.push(`${t} is not painted`)
+  }
+  return { n: links.length, scale: links.every((l) => l.scale > 1), bad }
+})
+ok(linkMarks.n >= 2, `the question link and its back link should both be marked (got ${linkMarks.n})`)
+ok(linkMarks.scale, 'each link mark says how much taller its link text is than the glyph')
+ok(!linkMarks.bad.length, `link marks: ${linkMarks.bad.join('; ')}`)
 
 // A wide diagram must FIT the page: mermaid can lay a node out past its SVG viewBox (clipped),
 // and printToPDF fires beforeprint, so the re-fit must survive that event without re-render.

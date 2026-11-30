@@ -4,6 +4,17 @@ Notable changes to the whydiff plugin. Versions follow semver; the plugin
 version in `.claude-plugin/plugin.json` must be bumped for installed users
 to receive an update.
 
+## [0.55.1] — 2026-11-30
+
+### Changed
+- **The desktop app's PDF export needs no browser any more.** It prints the review in the
+  operating system's own WebView — WKWebView on macOS, WebView2 on Windows, WebKitGTK on
+  Linux — in a hidden window, straight to a file, and turns notes into real PDF comments as
+  before. Chrome, Chromium or Edge no longer has to be installed, and the "PDF export needs
+  Chrome" dialog is gone; if printing fails, the app says why.
+- In the print the viewer now also marks each question link and its target, so a print engine
+  that drops in-document links (WebKitGTK) still yields a PDF whose question links work.
+
 ## [0.55.0] — 2026-11-29
 
 ### Changed

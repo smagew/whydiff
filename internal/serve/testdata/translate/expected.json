@@ -15,7 +15,7 @@
    "type": "text/html; charset=utf-8",
    "cacheControl": null,
    "accel": null,
-   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=X4Rz00oC8sexzU5eb7XM6W49XFV/IDtcvb1ApTQaKzQ=>\n</body></html>",
+   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=eBoazBsX/95QnvTNEDtrahyRikNrPteom2MBXjAwzV8=>\n</body></html>",
    "calls": []
   },
   {
@@ -45,7 +45,7 @@
    "type": "text/html; charset=utf-8",
    "cacheControl": null,
    "accel": null,
-   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=X4Rz00oC8sexzU5eb7XM6W49XFV/IDtcvb1ApTQaKzQ=>\n</body></html>",
+   "body": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<script>window.__WHYDIFF_SERVE__={\"token\":\"<TOKEN>\",\"repo\":\"<WORK>/repo\",\"journal\":\"<WORK>/review.log.jsonl\",\"work\":false}</script>\n</head><body>\n<BODY sha256=eBoazBsX/95QnvTNEDtrahyRikNrPteom2MBXjAwzV8=>\n</body></html>",
    "calls": []
   }
  ],

@@ -80,7 +80,7 @@ jobs:
         with:
           node-version: 22
       # Root deps: mermaid + highlight.js, embedded into the binary (make bundles). App deps: the
-      # React renderer (Vite) and the pdfjs build the PDF export runs in Chrome (make pdfjs).
+      # React renderer (Vite) and the pdfjs build the PDF export runs in the system WebView (make pdfjs).
       - run: npm ci
       - run: npm ci
         working-directory: app

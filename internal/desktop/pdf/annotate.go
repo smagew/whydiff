@@ -2,10 +2,10 @@
 // annotations — the kind a reader lists in its Comments panel — each placed where its anchor
 // actually rendered. docs/pdf-export.md is the contract; read it before changing anything here.
 //
-// Chromium's print-to-PDF preserves only link annotations, so comments are added afterwards:
+// A WebView's print-to-PDF preserves at most link annotations, so comments are added afterwards:
 // the viewer paints an invisible-but-real locator token at each note's place, the page is
-// printed, pdfjs (run inside the same Chrome) reads each token's position back out of the
-// produced PDF, and pdfcpu adds a /Text (+ /Popup) annotation there. Reading the position from
+// printed by the system WebView (helper.go), pdfjs (run in that same WebView) reads each token's
+// position back out of the produced PDF, and pdfcpu adds a /Text (+ /Popup) annotation there. Reading the position from
 // the finished PDF survives forced page breaks and diagram fit-scaling with no px→point math.
 package pdf
 
@@ -43,6 +43,7 @@ type Pos struct {
 	PageIndex int     `json:"page"`
 	X         float64 `json:"x"`
 	Y         float64 `json:"y"`
+	H         float64 `json:"h,omitempty"` // the glyph's font height, in points (transform[3])
 }
 
 const icon = 18.0 // the comment marker's side, in points

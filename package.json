@@ -1,6 +1,6 @@
 {
   "name": "whydiff",
-  "version": "0.55.0",
+  "version": "0.55.1",
   "description": "Development side of the whydiff Claude Code plugin: the browser bundles the Go binary embeds (mermaid, highlight.js; `make bundles`) and the viewer test suites",
   "main": "index.js",
   "directories": {

@@ -106,20 +106,36 @@ future agents (and you) read this before touching the area.
 - **The PDF pipeline has a written contract.** `docs/pdf-export.md` holds the acceptance
   checklist, the locator-glyph mechanism, and every invariant tied to the test that
   enforces it. Change the pipeline only with that file open, and update it in the same PR.
-- **Chromium print cannot make comment annotations.** `window.print`/`page.pdf`/Chrome
-  `Page.printToPDF` are one engine that preserves only *link* annotations. Real PDF comments
-  are produced after printing: a painted-but-invisible locator glyph → pdfjs readback of its
-  real position → pdfcpu `/Text`. Do not try to compute PDF coordinates from the DOM —
-  Chromium's paginated layout (forced page breaks, diagram fit-scaling) is not exposed to JS.
-- **The desktop app prints with the user's Chrome/Chromium/Edge** (chromedp), not with its
-  own WebView: Wails v2 can only open the system print dialog, and WebKit paginates
-  differently from the engine this contract was tuned on. Without a Chromium browser the
-  export says so and offers the system print dialog, without comments.
-- **Read the tokens back with pdfjs IN that Chrome, not with a Go PDF library.** Chrome embeds
-  subset CID fonts; `github.com/ledongthuc/pdf` returned glyph ids instead of text and found 0
-  of 4 locators (a prototype with plain Helvetica had passed, which is why it looked fine).
-  `internal/desktop/pdf` runs the same `locateTokens` algorithm in a second tab of the browser
-  that printed, with the embedded pdfjs build (`make pdfjs`).
+- **No print engine makes comment annotations.** A WebView's print-to-PDF preserves at most
+  *link* annotations (WebKitGTK not even those). Real PDF comments are produced after printing:
+  a painted-but-invisible locator glyph → pdfjs readback of its real position → pdfcpu `/Text`.
+  Do not try to compute PDF coordinates from the DOM — paginated layout (forced page breaks,
+  diagram fit-scaling) is not exposed to JS.
+- **The desktop app prints with the system WebView, in a helper process** (`<app> __pdf-print`,
+  `internal/desktop/pdf`): Wails v2 never exposes its WebView and its print only opens the
+  dialog. The helper owns a hidden WKWebView / WebView2 / WebKitGTK view on its MAIN thread
+  (the package's `init` locks it; `RunHelper` must be the first thing main does). Tests re-exec
+  the test binary as the helper (`TestMain`, `WHYDIFF_PDF_HELPER_TEST=1`).
+- **WebKit on macOS stops timers and rAF in a window that is not on screen.** Never ordered in,
+  moved off every display, or COVERED by other windows: mermaid never draws and
+  `__whydiffPreparePrint` never resolves (each reproduced; `inactiveSchedulingPolicy = .none`
+  alone does not help). The print window is alpha 0, ignores the mouse, and sits at
+  `NSPopUpMenuWindowLevel` on every Space so nothing covers it. `TestExportOccluded` covers it
+  with an opaque window; keep that test green.
+- **AppKit: `-[NSPrintOperation runOperation]` made a runaway PDF (1.1 GB and growing).** Use
+  `runOperationModalForWindow:` with the panels off, `NSPrintSaveJob` and `NSPrintJobSavingURL`,
+  and set `op.view.frame` to the web view's bounds. The helper's watchdog caps size and time.
+- **WebKitGTK prints through Skia's PDF backend**: whole fonts embedded once per use (3.3 MB for
+  4 pages — `Compact` folds them) and every link dropped (`AddLinks` restores them from link
+  locators). Its "Print to File" printer is found by its TRANSLATED name — look it up with
+  `g_dgettext("gtk30", "Print to File")`, never the English literal.
+- **A locator glyph past the page edge is dropped by the print.** A full-size link token after a
+  link at the right edge lost its last letters and was never found; link glyphs are 4px.
+- **Read the tokens back with pdfjs IN the WebView that printed, not with a Go PDF library.**
+  Print engines embed subset CID fonts; `github.com/ledongthuc/pdf` returned glyph ids instead
+  of text and found 0 of 4 locators (a prototype with plain Helvetica had passed, which is why
+  it looked fine). The helper loads the embedded pdfjs build (`make pdfjs`) into its WebView
+  after printing.
 - **The locator glyph must be PAINTED, and styled inline only.** `display:none`/`opacity:0`/
   `font-size:0` drop it from the PDF text stream, so readback can't find it — hide it by
   paper colour instead. And style it via `element.style`, never a stylesheet rule, or the
@@ -134,18 +150,15 @@ future agents (and you) read this before touching the area.
 - **`beforeprint` fires during printing and re-runs the note build.** Under the desktop
   comment path the body carries `.wdx-comments` and the handler skips the rebuild — otherwise
   it re-adds inline footnotes and fights the comment placement. Do not remove that guard.
-- **The e2e is a Go test.** `go test ./internal/desktop/pdf` prints the fixture through the
-  real Chrome, places the comments and asserts every item of the old `tests/pdf-comments.mjs`;
-  it skips (says so) when no Chrome is installed. The cheaper `tests/print-pdf.mjs` never
-  prints — only the e2e proves a note survives a real print and lands on the right page.
-- **Run the real-Chrome e2e on its own.** Launched while `go test ./...` builds and tests every
-  other package in parallel, Chrome missed chromedp's 90 s launch window ("websocket url timeout
-  reached"; reproduced twice, never alone — alone it starts in ~5 s). `make go-test` and CI run
-  `./internal/desktop/pdf` after the rest. Don't fold it back into one `go test ./...`, and don't
-  "fix" it by raising the timeout.
-- **Diagram comments pin to the caption, not the node** — by design (the glyph never goes
-  inside the fit-scaled SVG). Text-selection comments pin exactly. Don't "fix" this without a
-  robust in-SVG anchor.
+- **The e2e is a Go test, on every OS.** `go test ./internal/desktop/pdf` prints the fixture
+  through this OS's WebView, places the comments and asserts every item of the old
+  `tests/pdf-comments.mjs`, the links, the page count and size. On Linux it needs a display
+  (`xvfb-run -a`). CI runs it on Linux, Windows and macOS with `WHYDIFF_PDF_E2E_REQUIRED=1`, so a
+  missing bundle fails instead of skipping. The cheaper `tests/print-pdf.mjs` never prints.
+- **Run the PDF e2e on its own**, after the rest (`make go-test`, CI): the helper has a time
+  budget, and a machine busy building every other package should not eat it.
+- **Diagram comments pin to their node or region** — the glyph is SVG `<text>` injected into the
+  diagram, so it scales with it; only an anchor that can't be resolved falls back to the caption.
 
 ## Desktop app (`app/`, Wails v2)
 

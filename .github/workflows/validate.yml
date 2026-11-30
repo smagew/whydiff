@@ -50,10 +50,10 @@ jobs:
   # The desktop app is built/released separately in desktop.yml; its renderer logic test runs in
   # the npm suite above.
   # The Go side: the whydiff binary (every command, held to the committed goldens), the launcher,
-  # the desktop app's main-process logic, and the PDF-comments end-to-end — a real Chrome print,
-  # pdfjs locating the note anchors in that Chrome, pdfcpu writing the comments (see
-  # docs/pdf-export.md). The app package links Wails, so it needs the WebKitGTK headers; the
-  # runner image ships Google Chrome, which the PDF e2e drives.
+  # the desktop app's main-process logic, and the PDF-comments end-to-end — the system WebView
+  # prints the review (WebKitGTK here, under Xvfb), pdfjs locates the note anchors in that same
+  # WebView, pdfcpu writes the comments (see docs/pdf-export.md). The app package links Wails
+  # and the PDF engine links WebKitGTK, so both need its headers.
   go:
     runs-on: ubuntu-22.04
     steps:
@@ -67,7 +67,7 @@ jobs:
           cache: npm
       - name: Install dependencies (bundles, the renderer's pdfjs)
         run: |
-          sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+          sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev xvfb
           npm ci
           (cd app && npm ci)
           make bundles pdfjs
@@ -77,4 +77,38 @@ jobs:
           test -z "$(gofmt -l $(git ls-files '*.go'))" || { gofmt -l $(git ls-files '*.go'); exit 1; }
           go vet ./...
           go test $(go list ./... | grep -v /internal/desktop/pdf)
-          go test ./internal/desktop/pdf   # the real-Chrome e2e, on its own (see Makefile go-test)
+          WHYDIFF_PDF_E2E_REQUIRED=1 xvfb-run -a go test -count=1 -v ./internal/desktop/pdf   # the WebKitGTK e2e, on its own (see Makefile go-test)
+
+  # The PDF engine of the other two desktop OSes, on their own runners: WebView2 on Windows
+  # (preinstalled on windows-latest), WKWebView on macOS (the runner has a logged-in GUI session,
+  # which the print window needs). Only the pdf package: it is the per-OS code.
+  pdf:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # The same copies as `make bundles pdfjs` (no make on the Windows runner).
+      - name: Install dependencies (bundles, the renderer's pdfjs)
+        run: |
+          npm ci
+          (cd app && npm ci)
+          cp node_modules/mermaid/dist/mermaid.min.js bundles/mermaid.min.js
+          cp node_modules/@highlightjs/cdn-assets/highlight.min.js bundles/highlight.min.js
+          cp app/node_modules/pdfjs-dist/build/pdf.min.mjs app/node_modules/pdfjs-dist/build/pdf.worker.min.mjs internal/desktop/pdf/pdfjs/
+      - name: go vet + the PDF e2e on the system WebView
+        run: |
+          go vet ./internal/desktop/pdf
+          WHYDIFF_PDF_E2E_REQUIRED=1 go test -count=1 -v ./internal/desktop/pdf

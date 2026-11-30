@@ -1,7 +1,7 @@
 {
  "status": 0,
  "crash": false,
- "stdout": "OK: out.html (4076 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
+ "stdout": "OK: out.html (4079 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
  "stderr": "",
  "html": true
 }

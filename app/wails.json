@@ -14,7 +14,7 @@
   "info": {
     "companyName": "whydiff",
     "productName": "whydiff",
-    "productVersion": "0.1.0",
+    "productVersion": "0.10.0",
     "copyright": "whydiff",
     "comments": "Review a change by its meaning: a git diff mapped into an interactive review."
   }

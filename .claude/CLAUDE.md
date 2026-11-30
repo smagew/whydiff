@@ -23,7 +23,7 @@ make eval             # score the ANALYSIS on known fixtures — costs tokens, o
 ```
 
 `go test ./...` covers the binary (every command, against golden files) and the desktop
-app's logic, including the PDF-comments end-to-end through a real Chrome. `npm test`
+app's logic, including the PDF-comments end-to-end through the system WebView. `npm test`
 runs the viewer's Playwright suites (`tests/*.mjs`, Node 20+) on HTML the Go binary
 assembles. Run `make check` before every push. After changing `agents/*.md` or the
 skill, run `make eval` and compare the score — the tests cannot tell whether the
