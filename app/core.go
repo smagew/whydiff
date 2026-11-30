@@ -31,6 +31,8 @@ type core struct {
 	cli      desktop.CLI
 	plugin   *desktop.PluginCache
 	path     *desktop.PathEnv
+
+	printHelper pdf.Helper // the PDF print helper; zero means this executable (pdfHelper)
 }
 
 const repoURL = "https://github.com/smagew/whydiff/"
@@ -189,25 +191,25 @@ func (c *core) exportHTML(id int) (string, error) {
 	return out, nil
 }
 
-// printFallback is how a PDF is made on a machine with no Chromium-family browser: the
-// system print dialog over the map, without comments (notes print as footnotes at their
-// place). In a map window it prints that window; the main window opens the map to print it.
-type printFallback func(scope pdf.Scope) error
+// pdfHelper is how this app starts its print helper: itself, with pdf.HelperCmd (main.go hands
+// that to pdf.RunHelper). The helper prints in the system WebView, so no browser is needed.
+func (c *core) pdfHelper() pdf.Helper {
+	if c.printHelper.Path != "" {
+		return c.printHelper
+	}
+	return pdf.Helper{Path: selfExe(), Args: []string{pdf.HelperCmd}}
+}
 
 // exportPDF saves analysis id as a PDF whose notes are real PDF comments and whose questions
-// are in-document links (docs/pdf-export.md): serve the map, print it with the system Chrome,
+// are in-document links (docs/pdf-export.md): serve the map, print it in the system WebView,
 // read each note's real position back out of the produced PDF, add a /Text comment there.
-func (c *core) exportPDF(id int, scope pdf.Scope, fallback printFallback) (string, error) {
+func (c *core) exportPDF(id int, scope pdf.Scope) (string, error) {
 	a := c.store.GetAnalysis(id)
 	if a == nil {
 		return "", errors.New("that analysis is gone")
 	}
 	if !fileExists(c.mapJSON(id)) {
 		return "", errors.New("the saved map is missing")
-	}
-	browser := pdf.FindBrowser()
-	if browser == "" {
-		return "", c.noBrowser(scope, fallback)
 	}
 	out, err := ui.SaveFile(c.ctx, wruntime.SaveDialogOptions{
 		Title: "Export review as PDF", DefaultFilename: c.exportBase(a) + ".pdf",
@@ -225,15 +227,24 @@ func (c *core) exportPDF(id int, scope pdf.Scope, fallback printFallback) (strin
 		return "", err
 	}
 	defer stop()
-	bytes, rep, err := pdf.Export(context.Background(), browser, url, scope, time.Now())
-	if err != nil {
+	if err := c.printPDF(url, scope, out); err != nil {
 		return "", err
+	}
+	revealInFolder(out)
+	return out, nil
+}
+
+// printPDF prints the map served at url into the file out. A print that fails writes nothing
+// and returns an error that says why; a PDF whose notes did not all become comments is saved,
+// and the user is told which and why instead of quietly getting a comment-less PDF.
+func (c *core) printPDF(url string, scope pdf.Scope, out string) error {
+	bytes, rep, err := pdf.Export(context.Background(), c.pdfHelper(), url, scope, time.Now())
+	if err != nil {
+		return fmt.Errorf("could not export the PDF: %w", err)
 	}
 	if err := os.WriteFile(out, bytes, 0o644); err != nil {
-		return "", err
+		return err
 	}
-	// Say so when notes were expected but not all became comments — with the real reason,
-	// instead of quietly shipping a comment-less PDF.
 	if rep.Incomplete() {
 		detail := fmt.Sprintf("Placed %d of %d note comment(s) (found %d/%d anchors in the PDF).\n%s", rep.Added, rep.Expected, rep.Located, rep.Total, strings.Join(rep.Warns, "\n"))
 		if rep.Err != "" {
@@ -241,32 +252,6 @@ func (c *core) exportPDF(id int, scope pdf.Scope, fallback printFallback) (strin
 		}
 		_, _ = ui.Message(c.ctx, wruntime.MessageDialogOptions{Type: wruntime.WarningDialog, Title: "PDF saved without all comments",
 			Message: "The PDF was saved, but some notes did not become PDF comments.\n\n" + detail})
-	}
-	revealInFolder(out)
-	return out, nil
-}
-
-// noBrowser explains that PDF export needs a Chromium-family browser and offers the system
-// print dialog instead (no comments). pdf.DownloadHeadlessShell is the seam for offering a
-// one-time browser download here later.
-func (c *core) noBrowser(scope pdf.Scope, fallback printFallback) error {
-	const printBtn, cancelBtn = "Print Without Comments…", "Cancel"
-	choice, err := ui.Message(c.ctx, wruntime.MessageDialogOptions{
-		Type:  wruntime.QuestionDialog,
-		Title: "PDF export needs Chrome, Chromium or Edge",
-		Message: "whydiff prints a review to PDF with a Chromium-family browser — Google Chrome, Chromium or Microsoft Edge — " +
-			"and none was found on this computer. Install one of them to export PDFs with your notes as real PDF comments.\n\n" +
-			"You can print with the system print dialog instead; notes then print as footnotes, not comments.",
-		Buttons:       []string{printBtn, cancelBtn},
-		DefaultButton: printBtn,
-		CancelButton:  cancelBtn,
-	})
-	if err != nil {
-		return err
-	}
-	// Windows answers a question dialog with Yes/No rather than the button labels.
-	if (choice == printBtn || choice == "Yes") && fallback != nil {
-		return fallback(scope)
 	}
 	return nil
 }

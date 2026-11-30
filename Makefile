@@ -43,7 +43,7 @@ bundles: ## copy the browser bundles the Go binary embeds (mermaid, highlight.js
 go-build: bundles ## build the whydiff binary into bin/whydiff-local (the launcher bin/whydiff prefers it)
 	go build -trimpath -o bin/whydiff-local ./cmd/whydiff
 
-pdfjs: ## copy the pdfjs browser build the desktop app embeds (PDF comments) from app/node_modules
+pdfjs: ## copy the pdfjs build the desktop app runs in the system WebView (PDF comments) from app/node_modules
 	@test -f app/node_modules/pdfjs-dist/build/pdf.min.mjs || { echo "run (cd app && npm ci) first"; exit 1; }
 	cp app/node_modules/pdfjs-dist/build/pdf.min.mjs app/node_modules/pdfjs-dist/build/pdf.worker.min.mjs internal/desktop/pdf/pdfjs/
 	cp app/node_modules/pdfjs-dist/LICENSE internal/desktop/pdf/pdfjs/LICENSE
@@ -61,13 +61,13 @@ app-dev: bundles pdfjs ## run the desktop app with a live-reloading renderer
 app-selftest: bundles pdfjs ## build the app with the scripted self-test driver (app/selftest_darwin.go; never ship it)
 	cd app && wails build -clean -trimpath -m -tags selftest -ldflags "-X main.version=$(APP_VERSION)"
 
-app-test: ## the desktop app's Go tests, plus the PDF e2e (skips without Chrome)
+app-test: ## the desktop app's Go tests, plus the PDF e2e on the system WebView
 	go test ./internal/desktop/... ./app/...
 
-# The PDF end-to-end drives a real Chrome; started while every other package builds and tests in
-# parallel it can miss chromedp's 90 s launch window (reproduced under a full go test ./...), so
-# it runs on its own, after the rest.
-go-test: ## vet + test the Go side (the real-Chrome PDF e2e last, on its own)
+# The PDF end-to-end prints through the system WebView in a helper process with a time budget;
+# it runs on its own, after the rest, so a machine busy building every other package cannot
+# starve it. On Linux it needs a display (CI runs it under xvfb-run).
+go-test: ## vet + test the Go side (the system-WebView PDF e2e last, on its own)
 	go vet ./...
 	go test $$(go list ./... | grep -v /internal/desktop/pdf)
 	go test ./internal/desktop/pdf
@@ -79,8 +79,8 @@ goldens: bundles ## rewrite the Go tests' golden files from the current code, th
 	WHYDIFF_UPDATE_GOLDEN=1 go test $$(go list ./... | grep -v /internal/desktop/pdf)
 	$(MAKE) --no-print-directory go-test
 
-pdf-e2e: ## end-to-end PDF comments: real Chrome print → locate → annotate (skips without Chrome)
-	go test -count=1 -run TestExportE2E ./internal/desktop/pdf
+pdf-e2e: ## end-to-end PDF comments: system WebView print → locate → annotate
+	go test -count=1 -run 'TestExportE2E|TestExportOccluded' ./internal/desktop/pdf
 
 bump: ## bump version + open a CHANGELOG entry: make bump BUMP=minor [NOTE="…"]
 	@test -n "$(BUMP)" || { echo 'usage: make bump BUMP=<patch|minor|major> [NOTE="…"]'; exit 1; }

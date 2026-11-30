@@ -55,7 +55,7 @@ func craftPDF(pages []struct {
 // Letters only: in some print fonts digits lose their ToUnicode mapping (gotchas.md).
 const tok0, tok1, missing = "WDXaaaWDX", "WDXabbWDX", "WDXzzzWDX"
 
-var p0, p1 = Pos{0, 120, 650}, Pos{1, 90, 400}
+var p0, p1 = Pos{PageIndex: 0, X: 120, Y: 650}, Pos{PageIndex: 1, X: 90, Y: 400}
 
 func crafted() []byte {
 	return craftPDF([]struct {
@@ -119,7 +119,7 @@ func TestAnnotate(t *testing.T) {
 
 // A token near the top edge is clamped so the marker stays on the page.
 func TestAnnotateClampsToPage(t *testing.T) {
-	out, _, err := Annotate(crafted(), testManifest[:1], map[string]Pos{tok0: {0, 120, 841}}, time.Now(), nil)
+	out, _, err := Annotate(crafted(), testManifest[:1], map[string]Pos{tok0: {PageIndex: 0, X: 120, Y: 841}}, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,12 +136,11 @@ func TestPdfDate(t *testing.T) {
 }
 
 // The coordinate invariant the whole approach rests on: pdfjs' text-item transform is the
-// glyph's point in PDF user space, origin bottom-left, no flip. Runs pdfjs in the real browser.
+// glyph's point in PDF user space, origin bottom-left, no flip. Runs pdfjs in the system WebView
+// the export prints with.
 func TestLocateCoordinateInvariant(t *testing.T) {
-	browser := needBrowser(t)
-	bctx, cancel := NewBrowser(context.Background(), browser)
-	defer cancel()
-	pos, err := Locate(bctx, crafted(), []string{tok0, tok1, missing})
+	h := needHelper(t)
+	pos, err := Locate(context.Background(), h, crafted(), []string{tok0, tok1, missing})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,16 +153,4 @@ func TestLocateCoordinateInvariant(t *testing.T) {
 			t.Fatalf("readback of %s %+v should match the drawn point %+v", tok, got, want)
 		}
 	}
-}
-
-func needBrowser(t *testing.T) string {
-	t.Helper()
-	b := FindBrowser()
-	if b == "" {
-		t.Skip("no Chrome, Chromium or Edge installed: the PDF path cannot be exercised here")
-	}
-	if !HasPdfjs() {
-		t.Skip("no pdfjs bundle embedded: run `make pdfjs` first")
-	}
-	return b
 }

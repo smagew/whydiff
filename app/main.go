@@ -5,6 +5,8 @@
 //	whydiff                       open the app window
 //	whydiff <command> [args]      the whydiff CLI (run, serve, assemble, …; see internal/cli)
 //	whydiff __map-window …        one review map in a window of its own (started by the app)
+//	whydiff __pdf-print …         print a review to PDF in a hidden system WebView (started by
+//	                              the app's PDF export; see internal/desktop/pdf)
 package main
 
 import (
@@ -13,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/smagew/whydiff/internal/desktop/pdf"
 )
 
 // The renderer (src/renderer, bundled by `vite build -c vite.wails.config.mjs`).
@@ -38,6 +42,9 @@ func main() {
 	if len(args) > 0 && !appFlag(args[0]) {
 		if args[0] == mapWindowCmd {
 			os.Exit(runMapWindow(args[1:]))
+		}
+		if args[0] == pdf.HelperCmd {
+			os.Exit(pdf.RunHelper(args[1:])) // on the main thread: the WebView needs it
 		}
 		os.Exit(runCLI(args))
 	}

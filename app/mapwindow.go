@@ -32,23 +32,19 @@ import (
 // self-contained HTML is shown instead: it always renders, with an inert ask panel.
 //
 // Wails v2 has one window per process, so each map window is a process of its own
-// (`whydiff __map-window --analysis <id> [--work] [--print …]`), started by the main window.
+// (`whydiff __map-window --analysis <id> [--work]`), started by the main window.
 // It stops its server when it closes.
 
 // MapApp is a map window's bridge: window.go.main.MapApp.
 type MapApp struct {
 	*core
-	id    int
-	print *pdf.Scope // print through the system dialog once the page is ready (no-browser fallback)
+	id int
 }
 
 func runMapWindow(args []string) int {
 	fs := flag.NewFlagSet(mapWindowCmd, flag.ContinueOnError)
 	id := fs.Int("analysis", 0, "the analysis to show")
 	work := fs.Bool("work", false, "let the map work a task in a throwaway worktree")
-	printIt := fs.Bool("print", false, "open the system print dialog once loaded")
-	printAll := fs.Bool("print-all", false, "print every tab")
-	printTab := fs.String("print-tab", "", "the tab to print")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -58,9 +54,6 @@ func runMapWindow(args []string) int {
 		return 1
 	}
 	m := &MapApp{core: c, id: *id}
-	if *printIt {
-		m.print = &pdf.Scope{Tab: *printTab, All: *printAll}
-	}
 	handler, title, stop, openErr := m.handler(*work)
 	if stop != nil {
 		defer stop()
@@ -87,12 +80,6 @@ func runMapWindow(args []string) int {
 					m.errorBox("Could not open the review", openErr.Error())
 					wruntime.Quit(ctx)
 				}()
-			}
-		},
-		OnDomReady: func(ctx context.Context) {
-			if m.print != nil {
-				m.printWithDialog(*m.print)
-				m.print = nil
 			}
 		},
 		Mac:     &mac.Options{Appearance: macAppearance(theme), About: &mac.AboutInfo{Title: "whydiff", Message: "Version " + version, Icon: appIcon}},
@@ -239,28 +226,12 @@ func mapMenu() *menu.Menu {
 }
 
 // ExportPdf exports this analysis as a PDF with its notes as real PDF comments — the viewer's
-// in-app PDF button. scope is the viewer's {tab, all}.
+// in-app PDF button. scope is the viewer's {tab, all}. The viewer has no place to show an
+// error, so a failed export says why in a dialog here.
 func (m *MapApp) ExportPdf(scope pdf.Scope) (*string, error) {
-	return orNil(m.exportPDF(m.id, scope, func(s pdf.Scope) error {
-		m.printWithDialog(s)
-		return nil
-	}))
-}
-
-// printWithDialog lays the page out for print the browser-fallback way (notes as footnotes at
-// their place, questions as links) and opens the system print dialog.
-func (m *MapApp) printWithDialog(s pdf.Scope) {
-	var tab string
-	if s.Tab != "" {
-		tab = strconv.Quote(s.Tab)
-	} else {
-		tab = "null"
+	out, err := m.exportPDF(m.id, scope)
+	if err != nil {
+		m.errorBox("PDF export failed", err.Error())
 	}
-	wruntime.WindowExecJS(m.ctx, fmt.Sprintf(`(function wait(n){
-  if (typeof window.__whydiffPreparePrint !== 'function') { if (n > 0) setTimeout(function(){ wait(n-1) }, 100); return }
-  window.__whydiffPreparePrint({ tab: %s, all: %t }).then(function () { window.go.main.MapApp.PrintNow() })
-})(150)`, tab, s.All))
+	return orNil(out, err)
 }
-
-// PrintNow opens the system print dialog over the window.
-func (m *MapApp) PrintNow() { wruntime.WindowPrint(m.ctx) }

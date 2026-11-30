@@ -1,7 +1,7 @@
 {
  "status": 0,
  "crash": false,
- "stdout": "OK: out.html (4077 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
+ "stdout": "OK: out.html (4080 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
  "stderr": "warning: the map does not match the schema (1):\n  - $.fullFiles: expected object, got string \"x\"\nwarning: could not read docs/rate-limiting.md to embed — its drill-down will omit the full file\nwarning: could not read src/middleware/rateLimit.ts to embed — its drill-down will omit the full file\nwarning: could not read src/routes/api.ts to embed — its drill-down will omit the full file\n",
  "html": true
 }

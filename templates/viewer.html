@@ -2528,7 +2528,7 @@ function parseRef(ref) {
 
 // A PDF button that belongs to the CONTENT, not the page chrome: it sits at the top-right of
 // the reading column and exports the tab you are looking at. Real PDF export (notes as real
-// PDF comments) needs a Chromium we control, which only the DESKTOP APP has — so in the app
+// PDF comments) needs a print engine we control, which only the DESKTOP APP has — so in the app
 // the button exports for real, and in the browser / served / a standalone file it stays
 // visible but says so, with a link to get the app (never a degraded window.print()).
 // In the desktop app the map window defines window.whydiff.exportPdf (its bridge, injected before
@@ -4864,10 +4864,54 @@ if (SERVE?.token || EMBEDDED) (() => {
         notes: p.notes.map((t) => ({ contents: t.request || '', author: t.by || 'whydiff', nm: `${p.key}::${t.requestId || ''}` })),
       })
     })
+    placeLocators.__links = placeLinkLocators(paper)
     placeLocators.__last = manifest
     return manifest
   }
   window.__whydiffPlaceLocators = placeLocators
+  // The in-document links of the print (a question's [N] ↔ its Questions entry). Chromium and
+  // macOS WebKit keep them as PDF links; WebKitGTK's PDF backend drops every link. So the
+  // comment path also marks each link's start, end and target with locators, and the app adds
+  // a PDF link there when the printed file carries none (internal/desktop/pdf, AddLinks). A
+  // link glyph is absolutely positioned (no layout shift) and painted beneath the text, in the
+  // colour of what is behind it, so it stays invisible but in the PDF text stream. It is small
+  // (4px): a link at the right edge of the page would otherwise push its glyph past the page,
+  // where the print drops it. `scale` tells the app how much taller the link's text is.
+  function placeLinkLocators(paper) {
+    const GLYPH_PX = 4
+    const letters = (i) => String(i).replace(/[0-9]/g, (d) => 'ABCDEFGHIJ'[+d])
+    const behind = (el) => {
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor
+        if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c
+      }
+      return paper
+    }
+    const glyph = (host, token, atEnd) => {
+      const g = document.createElement('span')
+      g.className = 'wdx-loc'; g.textContent = token
+      g.style.cssText = `position:absolute;z-index:-1;white-space:nowrap;user-select:none;pointer-events:none;font-size:${GLYPH_PX}px;line-height:1;color:${behind(host)};`
+      if (atEnd) host.appendChild(g)
+      else host.insertBefore(g, host.firstChild)
+    }
+    const links = [], targetToken = new Map()
+    document.querySelectorAll('.pnref a[href^="#"], .pn-diagram-notes a[href^="#"], .printnotes a.pn-back[href^="#"]').forEach((a, i) => {
+      const id = decodeURIComponent(a.getAttribute('href').slice(1))
+      const target = document.getElementById(id)
+      if (!target || !a.textContent.trim()) return
+      if (!targetToken.has(id)) {
+        const t = `WDLT${letters(targetToken.size)}TLDW`
+        targetToken.set(id, t)
+        glyph(target, t, false)
+      }
+      const start = `WDLK${letters(i)}SKLDW`, end = `WDLK${letters(i)}EKLDW`
+      glyph(a, start, false)
+      glyph(a, end, true)
+      links.push({ start, end, target: targetToken.get(id), scale: (parseFloat(getComputedStyle(a).fontSize) || 13) / GLYPH_PX })
+    })
+    return links
+  }
+  window.__whydiffPrintLinks = () => placeLocators.__links || []
 
   // ── markers ────────────────────────────────────────────────────────────────
   const refreshMarks = () => {

@@ -458,17 +458,10 @@ func startMapWindow(args []string) error {
 
 func (a *App) ExportAnalysis(id int) (*string, error) { return orNil(a.exportHTML(id)) }
 
+// ExportAnalysisPdf exports an analysis as a PDF; a failure comes back as the error the
+// renderer shows on the row.
 func (a *App) ExportAnalysisPdf(id int, scope pdf.Scope) (*string, error) {
-	return orNil(a.exportPDF(id, scope, func(s pdf.Scope) error {
-		// No browser to print with: open the map in its window and print it there.
-		args := []string{mapWindowCmd, "--analysis", strconv.Itoa(id), "--print"}
-		if s.All {
-			args = append(args, "--print-all")
-		} else if s.Tab != "" {
-			args = append(args, "--print-tab", s.Tab)
-		}
-		return startMapWindow(args)
-	}))
+	return orNil(a.exportPDF(id, scope))
 }
 
 func (a *App) RemoveAnalysis(id int) (bool, error) {

@@ -5,24 +5,66 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+
 	"github.com/smagew/whydiff"
 	"github.com/smagew/whydiff/internal/assemble"
 )
 
-// END-TO-END PDF comments through the desktop app's own path (Export: system Chrome prints,
-// pdfjs in that Chrome locates, pdfcpu annotates) — the assertions of tests/pdf-comments.mjs.
+// END-TO-END PDF comments through the desktop app's own path (Export: the system WebView prints
+// in the helper process, pdfjs in that WebView locates, pdfcpu annotates) — the assertions of
+// tests/pdf-comments.mjs, on whichever engine this OS has (WKWebView, WebView2, WebKitGTK).
 //
 // A note's comment lands AT its anchor — a diagram region at the framed area, a text selection
 // at its highlight — never dumped at the caption. Placement is asserted by the GOAL, not a
 // pixel proxy: two regions far apart in one diagram must give comments at clearly different,
 // order-preserving heights on the same page (a caption dump would put them at the same spot).
+
+// TestMain doubles as the print helper: Export and Locate start this test binary again with
+// helperEnv set, exactly as the app starts itself with HelperCmd. The package's init has locked
+// the main goroutine to the main thread, which the system WebView needs.
+func TestMain(m *testing.M) {
+	if os.Getenv(helperEnv) == "1" {
+		os.Exit(RunHelper(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+const helperEnv = "WHYDIFF_PDF_HELPER_TEST"
+
+// needHelper is the print helper for a test: this binary, re-executed.
+func needHelper(t *testing.T) Helper {
+	t.Helper()
+	if !HasPdfjs() {
+		skipOrFail(t, "no pdfjs bundle embedded: run `make pdfjs` first")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Helper{Path: exe, Env: []string{helperEnv + "=1"}}
+}
+
+// skipOrFail skips a test that cannot run on this checkout — unless CI said the e2e must run
+// (WHYDIFF_PDF_E2E_REQUIRED), where a skip would pass for a green engine that was never tried.
+func skipOrFail(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("WHYDIFF_PDF_E2E_REQUIRED") != "" {
+		t.Fatal(why)
+	}
+	t.Skip(why)
+}
 
 func repoRoot(t *testing.T) string {
 	_, file, _, _ := runtime.Caller(0)
@@ -33,7 +75,7 @@ func repoRoot(t *testing.T) string {
 func buildFixture(t *testing.T) string {
 	root := repoRoot(t)
 	if whydiff.Bundle("mermaid.min.js") == nil {
-		t.Skip("run `make bundles`: the fixture's diagrams need the embedded mermaid bundle")
+		skipOrFail(t, "run `make bundles`: the fixture's diagrams need the embedded mermaid bundle")
 	}
 	work := t.TempDir()
 	raw, err := os.ReadFile(filepath.Join(root, "examples", "rate-limit", "review-map.json"))
@@ -86,11 +128,33 @@ func buildFixture(t *testing.T) string {
 }
 
 func TestExportE2E(t *testing.T) {
-	browser := needBrowser(t)
-	html := buildFixture(t)
-	out, rep, err := Export(context.Background(), browser, "file://"+html, Scope{Tab: "diagrams"}, time.Now())
+	h := needHelper(t)
+	checkExport(t, h, buildFixture(t))
+}
+
+// The failing variant on macOS: WebKit stops timers and animation frames in a window that is
+// covered by other windows, and the print preparation then never finishes. The helper covers
+// its own print window with an opaque window above ordinary ones (a test hook in
+// engine_darwin.m); the export must still work.
+func TestExportOccluded(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the occlusion hook is macOS-only")
+	}
+	h := needHelper(t)
+	h.Env = append(h.Env, "WHYDIFF_PDF_TEST_OCCLUDE=1")
+	checkExport(t, h, buildFixture(t))
+}
+
+// checkExport prints the fixture's diagrams tab through Export and asserts what the reader must
+// get: every note a comment at its anchor, on the right page, and a sane document around them.
+func checkExport(t *testing.T, h Helper, html string) {
+	t.Helper()
+	out, rep, err := Export(context.Background(), h, (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(html), "/")}).String(), Scope{Tab: "diagrams"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if os.Getenv("WHYDIFF_KEEP_PDF") != "" {
+		_ = os.WriteFile(os.Getenv("WHYDIFF_KEEP_PDF"), out, 0o644)
 	}
 	if rep.Err != "" {
 		t.Fatalf("the comment step failed: %s", rep.Err)
@@ -123,6 +187,9 @@ func TestExportE2E(t *testing.T) {
 	if second.PageIndex == top.PageIndex {
 		t.Fatal("the second diagram's comment lands on its own page")
 	}
+	if text.PageIndex != top.PageIndex {
+		t.Fatal("the caption's text-selection comment is on its diagram's page")
+	}
 	for _, c := range cs {
 		if strings.Contains(c.Contents, "stays a link") {
 			t.Fatal("a question must not become a comment")
@@ -131,7 +198,59 @@ func TestExportE2E(t *testing.T) {
 			t.Fatalf("a real comment: popup, /Name Comment, print flag, author: %+v", c)
 		}
 	}
-	if os.Getenv("WHYDIFF_KEEP_PDF") != "" {
-		_ = os.WriteFile(os.Getenv("WHYDIFF_KEEP_PDF"), out, 0o644)
+	checkPages(t, out)
+
+	// docs/pdf-export.md item 5: the question is an in-document link from its place to the
+	// Questions appendix (the last page), and the appendix entry links back. WebKitGTK drops
+	// every link when it prints; they must be there anyway.
+	links, err := ReadLinks(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := 3
+	var toAppendix, back bool
+	for _, l := range links {
+		toAppendix = toAppendix || (l.PageIndex == top.PageIndex && l.DestPage == last)
+		back = back || (l.PageIndex == last && l.DestPage == top.PageIndex)
+	}
+	if !toAppendix || !back {
+		t.Fatalf("the question links to the Questions appendix (page %d → %d) and back: %+v", top.PageIndex+1, last+1, links)
+	}
+}
+
+// checkPages holds the document itself to the contract: A4 pages, a sane size (a runaway print
+// once grew past 1 GB), and no blank page — every page prints text. The fixture's diagrams tab
+// is the storyboard, the two diagrams (each on its own page) and the Questions appendix.
+func checkPages(t *testing.T, pdfBytes []byte) {
+	t.Helper()
+	// WebKitGTK embeds whole fonts once per use (3.3 MB for these pages before Compact).
+	if len(pdfBytes) > 2<<20 {
+		t.Fatalf("a 4-page review must not weigh %d KB", len(pdfBytes)>>10)
+	}
+	conf := model.NewDefaultConfiguration()
+	conf.ValidationMode = model.ValidationRelaxed
+	ctx, err := api.ReadValidateAndOptimize(context.Background(), bytes.NewReader(pdfBytes), conf, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx.PageCount != 4 {
+		t.Fatalf("storyboard, two diagrams on pages of their own and the Questions appendix: want 4 pages, got %d", ctx.PageCount)
+	}
+	showText := regexp.MustCompile(`(?:\)|>)\s*Tj|\]\s*TJ`)
+	for p := 1; p <= ctx.PageCount; p++ {
+		d, _, inh, err := ctx.PageDict(context.Background(), p, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mb := inh.MediaBox; mb == nil || math.Abs(mb.Width()-595.28) > 2 || math.Abs(mb.Height()-841.89) > 2 {
+			t.Fatalf("page %d is A4 portrait: %v", p, inh.MediaBox)
+		}
+		content, err := ctx.PageContent(d, p)
+		if err != nil {
+			t.Fatalf("page %d: %v", p, err)
+		}
+		if !showText.Match(content) {
+			t.Fatalf("page %d prints no text — a blank page", p)
+		}
 	}
 }

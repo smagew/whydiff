@@ -22,10 +22,12 @@ WebKitGTK on Linux) — the same stack as the sibling dashboard project. What ch
   starts `<app> __map-window --analysis <id>`, which runs `whydiff serve` and proxies it through
   the Wails asset server (same origin, so the bindings work). Its bridge defines
   `window.whydiff.exportPdf`, which is how the viewer knows it is in the app.
-- **PDF export prints with the user's Chrome, Chromium or Edge** (chromedp), locates the note
-  anchors with pdfjs in that browser and writes the comments with pdfcpu —
-  `internal/desktop/pdf`, contract in `docs/pdf-export.md`. Without such a browser it says so
-  and offers the system print dialog.
+- **PDF export prints with the system WebView** — WKWebView on macOS, WebView2 on Windows,
+  WebKitGTK on Linux — in a helper process of its own (`<app> __pdf-print …`: Wails v2 exposes
+  no WebView and can only open the print dialog). The helper prints into a file with no dialog,
+  locates the note anchors with pdfjs in the same WebView, and the app writes the comments with
+  pdfcpu — `internal/desktop/pdf`, contract in `docs/pdf-export.md`. No browser is needed; a
+  failed print is an error dialog that says why.
 - **Appearance on macOS** goes through cgo (`app/theme_darwin.go`): Wails v2's theme calls do
   nothing there.
 - **Builds and releases:** `make app` locally; `desktop.yml` builds per OS (macOS universal,

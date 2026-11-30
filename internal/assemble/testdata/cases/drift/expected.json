@@ -1,7 +1,7 @@
 {
  "status": 0,
  "crash": false,
- "stdout": "OK: out.html (4076 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
+ "stdout": "OK: out.html (4078 KB, files: 7, diagrams: 2, mermaid: inlined)\n",
  "stderr": "warning: the map does not match the schema (17):\n  - $.groups[0]: missing required \"name\"\n  - $.groups[0]: missing required \"role\"\n  - $.groups[0]: missing required \"why\"\n  - $.groups[1]: missing required \"name\"\n  - $.groups[1]: missing required \"role\"\n  - $.groups[1]: missing required \"why\"\n  - $.groups[2]: missing required \"name\"\n  - $.groups[2]: missing required \"role\"\n  - $.groups[2]: missing required \"why\"\n  - $.groups[3]: missing required \"name\"\n",
  "html": true
 }

@@ -1,6 +1,6 @@
 {
   "name": "whydiff-desktop",
-  "version": "0.1.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Desktop host for whydiff (Wails): the React renderer, its build, and the pdfjs build the app embeds.",
   "author": "whydiff <ag@coding.lt>",
