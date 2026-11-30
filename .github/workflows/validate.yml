@@ -82,12 +82,19 @@ jobs:
   # The PDF engine of the other two desktop OSes, on their own runners: WebView2 on Windows
   # (preinstalled on windows-latest), WKWebView on macOS (the runner has a logged-in GUI session,
   # which the print window needs). Only the pdf package: it is the per-OS code.
+  # macOS hosted runners are often not handed out at all ("The job was not acquired by Runner of
+  # type hosted even after multiple attempts" — the job waited 15 min and was cancelled in three
+  # runs in a row, with green tests whenever a runner did come). So the macOS entry is pinned to
+  # an explicit image, capped in time, and does not fail the workflow: a real macOS failure still
+  # shows in the run summary, and the macOS engine is also exercised on every local `make check`.
   pdf:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     defaults:
       run:
         shell: bash
