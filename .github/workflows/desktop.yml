@@ -23,6 +23,7 @@ on:
         default: true
   push:
     tags: ['app-v*']
+    branches: [fix/desktop-build]   # TEMPORARY: build (no release) while the installers are fixed
 
 jobs:
   # Decide the version + tag once, so every build job stamps the same number and the
@@ -41,7 +42,7 @@ jobs:
       - id: v
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "${{ github.ref_type }}" = "tag" ]; then   # a pushed app-v* tag names the version
             TAG="${GITHUB_REF_NAME}"; VER="${TAG#app-v}"
           else
             LATEST=$(git tag -l 'app-v*' | sed 's/^app-v//' | sort -V | tail -1)
@@ -87,10 +88,14 @@ jobs:
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - name: Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libfuse2
+        # desktop-file-utils: appimagetool validates the .desktop file with desktop-file-validate
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libfuse2 desktop-file-utils
       - name: Windows installer tool
         if: runner.os == 'Windows'
-        run: choco install nsis -y
+        # choco installs NSIS but does not put it on PATH; wails build -nsis looks for makensis there
+        run: |
+          choco install nsis -y
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
       # The installers keep the names the Electron builds had (whydiff-mac-arm64.dmg,
       # whydiff-win-x64.exe, whydiff-linux-x64.AppImage): the viewer's "Download the app" link and
       # the update check of apps already installed look for exactly these.
