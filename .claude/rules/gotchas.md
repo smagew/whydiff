@@ -138,6 +138,11 @@ future agents (and you) read this before touching the area.
   real Chrome, places the comments and asserts every item of the old `tests/pdf-comments.mjs`;
   it skips (says so) when no Chrome is installed. The cheaper `tests/print-pdf.mjs` never
   prints — only the e2e proves a note survives a real print and lands on the right page.
+- **Run the real-Chrome e2e on its own.** Launched while `go test ./...` builds and tests every
+  other package in parallel, Chrome missed chromedp's 90 s launch window ("websocket url timeout
+  reached"; reproduced twice, never alone — alone it starts in ~5 s). `make go-test` and CI run
+  `./internal/desktop/pdf` after the rest. Don't fold it back into one `go test ./...`, and don't
+  "fix" it by raising the timeout.
 - **Diagram comments pin to the caption, not the node** — by design (the glyph never goes
   inside the fit-scaled SVG). Text-selection comments pin exactly. Don't "fix" this without a
   robust in-SVG anchor.

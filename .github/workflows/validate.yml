@@ -72,4 +72,5 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           test -z "$(gofmt -l $(git ls-files '*.go'))" || { gofmt -l $(git ls-files '*.go'); exit 1; }
           go vet ./...
-          go test ./...
+          go test $(go list ./... | grep -v /internal/desktop/pdf)
+          go test ./internal/desktop/pdf   # the real-Chrome e2e, on its own (see Makefile go-test)

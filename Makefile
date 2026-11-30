@@ -64,16 +64,20 @@ app-selftest: bundles pdfjs ## build the app with the scripted self-test driver 
 app-test: ## the desktop app's Go tests, plus the PDF e2e (skips without Chrome)
 	go test ./internal/desktop/... ./app/...
 
-go-test: ## vet + test the Go side
+# The PDF end-to-end drives a real Chrome; started while every other package builds and tests in
+# parallel it can miss chromedp's 90 s launch window (reproduced under a full go test ./...), so
+# it runs on its own, after the rest.
+go-test: ## vet + test the Go side (the real-Chrome PDF e2e last, on its own)
 	go vet ./...
-	go test ./...
+	go test $$(go list ./... | grep -v /internal/desktop/pdf)
+	go test ./internal/desktop/pdf
 
 # Refresh every golden (each package's testdata/) from the Go implementation after a DELIBERATE
 # change (viewer, viewer-logic, storyboard icons, agent prompts, Go behaviour); review the
 # testdata diff before committing. Refused under CI. See internal/golden.
 goldens: bundles ## rewrite the Go tests' golden files from the current code, then compare again
-	WHYDIFF_UPDATE_GOLDEN=1 go test ./...
-	go test ./...
+	WHYDIFF_UPDATE_GOLDEN=1 go test $$(go list ./... | grep -v /internal/desktop/pdf)
+	$(MAKE) --no-print-directory go-test
 
 pdf-e2e: ## end-to-end PDF comments: real Chrome print → locate → annotate (skips without Chrome)
 	go test -count=1 -run TestExportE2E ./internal/desktop/pdf
