@@ -168,6 +168,13 @@ func holes(t *testing.T) []hole {
 }
 
 func TestSecurityHolesDefer(t *testing.T) {
+	// A glob is judged by what it matches, so the secrets it could reach must exist: a home of
+	// our own with ~/.aws/credentials, not whatever the machine has (the CI runner has no ~/.aws,
+	// and "secret through a glob" passed only on machines that did).
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, ".aws"), 0o700)
+	os.WriteFile(filepath.Join(home, ".aws", "credentials"), []byte("[default]\n"), 0o600)
+	t.Setenv("HOME", home)
 	for _, h := range holes(t) {
 		if r := DecideBash(h.cmd, h.cwd, root); r != "" {
 			t.Errorf("%s: allowed %q (cwd %s)", h.name, h.cmd, h.cwd)
