@@ -14,7 +14,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { appendEvents, readReview } from '../scripts/review.mjs'
+import { whydiff, appendEvents, readReview } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1) }
@@ -76,7 +76,7 @@ rmSync(leak2, { recursive: true, force: true })   // dir gone, registration rema
 
 const startServer = (extra) => {
   const port = 7940 + (process.pid % 40)
-  const proc = spawn('node', [join(root, 'scripts', 'serve.mjs'), '--no-open', mapPath, '--repo', repo, '--port', String(port), '--claude-cmd', stub, ...extra],
+  const proc = spawn(whydiff(), ['serve', '--no-open', mapPath, '--repo', repo, '--port', String(port), '--claude-cmd', stub, ...extra],
     { stdio: ['ignore', 'pipe', 'pipe'] })
   let out = ''
   proc.stdout.on('data', (d) => { out += d })

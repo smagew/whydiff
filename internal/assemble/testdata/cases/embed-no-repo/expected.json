@@ -1,0 +1,7 @@
+{
+ "status": 1,
+ "crash": false,
+ "stdout": "",
+ "stderr": "embedFull is set for docs/rate-limiting.md, but --repo was not given\n",
+ "html": false
+}

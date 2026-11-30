@@ -1,0 +1,74 @@
+#!/bin/sh
+# whydiff launcher: runs the whydiff binary built for this plugin version, downloading it once.
+#
+# The plugin is a git checkout, so it cannot carry a binary per platform. This script finds the
+# binary in this order and execs it with the same arguments:
+#   1. $WHYDIFF_BIN, when set (tests, a binary you built yourself);
+#   2. bin/whydiff-local next to this script (`make go-build` in a development checkout);
+#   3. the cache, keyed by version: ${XDG_CACHE_HOME:-~/.cache}/whydiff/<version>/;
+#   4. the GitHub Release of this version: downloaded into the cache and checked against the
+#      release's SHA256SUMS before it is ever run.
+# It is POSIX sh on purpose: Claude Code runs plugin commands through Git Bash on Windows too.
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(dirname -- "$here")
+# The binary may live in a cache far from the plugin; `whydiff run` needs to know which plugin
+# to hand to claude, so tell it.
+WHYDIFF_PLUGIN_ROOT=$root
+export WHYDIFF_PLUGIN_ROOT
+
+if [ -n "${WHYDIFF_BIN:-}" ]; then exec "$WHYDIFF_BIN" "$@"; fi
+if [ -x "$here/whydiff-local" ]; then exec "$here/whydiff-local" "$@"; fi
+
+die() { printf 'whydiff: %s\n' "$*" >&2; exit 1; }
+
+version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/.claude-plugin/plugin.json" | head -n 1)
+[ -n "$version" ] || die "cannot read the version from $root/.claude-plugin/plugin.json"
+
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  MINGW* | MSYS* | CYGWIN* | Windows_NT) os=windows ;;
+  *) die "unsupported system: $(uname -s)" ;;
+esac
+case "$(uname -m)" in
+  x86_64 | amd64) arch=amd64 ;;
+  arm64 | aarch64) arch=arm64 ;;
+  *) die "unsupported processor: $(uname -m)" ;;
+esac
+exe=""
+if [ "$os" = windows ]; then exe=".exe"; fi
+asset="whydiff-$os-$arch$exe"
+
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/whydiff/$version"
+bin="$cache/whydiff$exe"
+if [ -x "$bin" ]; then exec "$bin" "$@"; fi
+
+base="${WHYDIFF_RELEASE_URL:-https://github.com/smagew/whydiff/releases/download}/v$version"
+fetch() { # url file
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 2 -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
+  else die "needs curl or wget to download $1"; fi
+}
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+  else die "needs sha256sum or shasum to check the download"; fi
+}
+
+mkdir -p "$cache"
+tmp=$(mktemp "$cache/.download.XXXXXX")
+trap 'rm -f "$tmp" "$tmp.sums"' EXIT INT TERM
+printf 'whydiff: downloading %s %s (once per version)\n' "$version" "$asset" >&2
+fetch "$base/$asset" "$tmp" || die "could not download $base/$asset - offline, or the v$version release is still being built (it appears a few minutes after the version is merged). Try again, or set WHYDIFF_BIN to a binary you built (make go-build)."
+fetch "$base/SHA256SUMS" "$tmp.sums" || die "could not download $base/SHA256SUMS"
+want=$(awk -v a="$asset" '$2 == a || $2 == "*" a { print $1 }' "$tmp.sums")
+[ -n "$want" ] || die "$asset is not listed in the v$version SHA256SUMS"
+got=$(sha256 "$tmp")
+[ "$got" = "$want" ] || die "checksum mismatch for $asset (got $got, want $want) - not running it"
+chmod +x "$tmp"
+mv -f "$tmp" "$bin"
+trap - EXIT INT TERM
+rm -f "$tmp.sums"
+exec "$bin" "$@"

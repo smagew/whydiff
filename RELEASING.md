@@ -8,7 +8,8 @@ So the version bump *is* the release — forget it and the change reaches nobody
 ## The model: one bump per shipped PR
 
 Every PR that touches shipped code (`templates/ agents/ skills/ schema/ hooks/
-scripts/`) bumps the version and adds a dated `CHANGELOG.md` entry **in the same
+bin/` and the binary's Go sources: `cmd/ internal/` except `internal/desktop/`,
+`assets.go`, `go.mod`) bumps the version and adds a dated `CHANGELOG.md` entry **in the same
 PR**. There is no separate "release" step and no `Unreleased` section — merging
 the PR is the release. The `version-guard` check enforces exactly this, so a
 missed bump cannot merge.
@@ -42,17 +43,22 @@ This bumps the version in all four places (`plugin.json`, `package.json`,
 `marketplace.json`) and opens a dated section in `CHANGELOG.md`. Flesh out the
 changelog bullets, commit everything together, and open the PR into `main`.
 
-After it merges (squash), tag the release from `main`:
+After it merges (squash), the `release` workflow does the rest on `main`: it builds the
+`whydiff` binary for darwin/linux arm64+amd64 and windows/amd64, writes `SHA256SUMS`, and
+creates the `vX.Y.Z` tag and GitHub Release with those assets attached (one command, so a
+release never exists without its binaries). The plugin's launcher (`bin/whydiff`) downloads
+exactly that release's asset for the user's platform on its first run and checks it against
+`SHA256SUMS`. Until the workflow finishes (a few minutes), a freshly updated plugin says the
+release is still being built.
 
-```bash
-git tag vX.Y.Z && git push origin vX.Y.Z
-```
+The desktop app is released separately (`app-vX.Y.Z`, `desktop.yml`).
 
 ## Verify it landed
 
 ```bash
 claude plugin update whydiff
 ls ~/.claude/plugins/cache/whydiff/whydiff/   # a fresh X.Y.Z/ dir appears
+~/.claude/plugins/cache/whydiff/whydiff/X.Y.Z/bin/whydiff version   # downloads once, prints X.Y.Z
 ```
 
 ## The guard
@@ -61,8 +67,8 @@ ls ~/.claude/plugins/cache/whydiff/whydiff/   # a fresh X.Y.Z/ dir appears
 
 1. the version string is identical across all four files;
 2. if any **shipped** path changed vs `main`
-   (`templates/ agents/ skills/ schema/ hooks/ scripts/`, minus the version
-   tooling itself), `plugin.json`'s version must differ from `main`'s.
+   (the list above; tests, golden files and the desktop app are exempt),
+   `plugin.json`'s version must differ from `main`'s.
 
 It runs in `make check`, in the `.githooks/pre-push` hook (`make hooks` to
 install; `git push --no-verify` to bypass in a pinch), and as the required CI

@@ -17,6 +17,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 let failures = 0
@@ -27,7 +28,7 @@ const base = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'revie
 for (const f of Object.values(base.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-layout-'))
 writeFileSync(join(work, 'm.json'), JSON.stringify(base))
-execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, 'm.json'), '--out', join(work, 'm.html')], { stdio: 'ignore' })
+assemble([join(work, 'm.json'), '--out', join(work, 'm.html')], { stdio: 'ignore' })
 const url = pathToFileURL(join(work, 'm.html')).href
 const keys = ['story', ...base.diagrams.map((_, i) => String(i))]
 

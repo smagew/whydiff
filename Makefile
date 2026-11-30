@@ -19,7 +19,7 @@ FIXDIR     ?= $(HOME)/.cache/whydiff/fixtures
 export WHYDIFF_FIXTURES := $(FIXDIR)
 EXAMPLE    := examples/rate-limit/review-map.json
 
-.PHONY: help check coverage pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update
+.PHONY: help check goldens pdf-e2e preview fixtures clean-fixtures bump hooks eval screenshots-update pdfjs app app-dev app-selftest app-test bundles go-build
 .DEFAULT_GOAL := help
 
 help: ## show this help
@@ -29,17 +29,58 @@ help: ## show this help
 	@echo ""
 	@$(MAKE) --no-print-directory fixtures
 
-check: ## contract + viewer + manifest + version checks (no LLM)
-	node scripts/validate.mjs $(EXAMPLE)
+check: go-test ## contract + viewer + manifest + version checks (no LLM)
+	go run ./cmd/whydiff validate $(EXAMPLE)
 	node scripts/check-version.mjs
 	npm test
 	claude plugin validate . --strict
 
-coverage: ## run the suite under c8 and print scripts/ coverage (fails below the floor)
-	npm run coverage
+bundles: ## copy the browser bundles the Go binary embeds (mermaid, highlight.js) from node_modules
+	@test -f node_modules/mermaid/dist/mermaid.min.js || { echo "run npm ci first"; exit 1; }
+	cp node_modules/mermaid/dist/mermaid.min.js bundles/mermaid.min.js
+	cp node_modules/@highlightjs/cdn-assets/highlight.min.js bundles/highlight.min.js
 
-pdf-e2e: ## end-to-end PDF comments: real Chromium print → annotate (needs app/ deps installed)
-	node tests/pdf-comments.mjs
+go-build: bundles ## build the whydiff binary into bin/whydiff-local (the launcher bin/whydiff prefers it)
+	go build -trimpath -o bin/whydiff-local ./cmd/whydiff
+
+pdfjs: ## copy the pdfjs browser build the desktop app embeds (PDF comments) from app/node_modules
+	@test -f app/node_modules/pdfjs-dist/build/pdf.min.mjs || { echo "run (cd app && npm ci) first"; exit 1; }
+	cp app/node_modules/pdfjs-dist/build/pdf.min.mjs app/node_modules/pdfjs-dist/build/pdf.worker.min.mjs internal/desktop/pdf/pdfjs/
+	cp app/node_modules/pdfjs-dist/LICENSE internal/desktop/pdf/pdfjs/LICENSE
+
+# The desktop app (Wails v2, app/): one executable that is also the whydiff CLI. `wails` is
+# github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 (go install it once).
+# APP_VERSION stamps the app's version (the release workflow passes the app-v* tag's).
+APP_VERSION ?= $(shell node -p "require('./app/package.json').version")
+app: bundles pdfjs ## build the desktop app into app/build/bin (macOS: whydiff.app)
+	cd app && wails build -clean -trimpath -m -ldflags "-X main.version=$(APP_VERSION)"
+
+app-dev: bundles pdfjs ## run the desktop app with a live-reloading renderer
+	cd app && wails dev -m
+
+app-selftest: bundles pdfjs ## build the app with the scripted self-test driver (app/selftest_darwin.go; never ship it)
+	cd app && wails build -clean -trimpath -m -tags selftest -ldflags "-X main.version=$(APP_VERSION)"
+
+app-test: ## the desktop app's Go tests, plus the PDF e2e (skips without Chrome)
+	go test ./internal/desktop/... ./app/...
+
+# The PDF end-to-end drives a real Chrome; started while every other package builds and tests in
+# parallel it can miss chromedp's 90 s launch window (reproduced under a full go test ./...), so
+# it runs on its own, after the rest.
+go-test: ## vet + test the Go side (the real-Chrome PDF e2e last, on its own)
+	go vet ./...
+	go test $$(go list ./... | grep -v /internal/desktop/pdf)
+	go test ./internal/desktop/pdf
+
+# Refresh every golden (each package's testdata/) from the Go implementation after a DELIBERATE
+# change (viewer, viewer-logic, storyboard icons, agent prompts, Go behaviour); review the
+# testdata diff before committing. Refused under CI. See internal/golden.
+goldens: bundles ## rewrite the Go tests' golden files from the current code, then compare again
+	WHYDIFF_UPDATE_GOLDEN=1 go test $$(go list ./... | grep -v /internal/desktop/pdf)
+	$(MAKE) --no-print-directory go-test
+
+pdf-e2e: ## end-to-end PDF comments: real Chrome print → locate → annotate (skips without Chrome)
+	go test -count=1 -run TestExportE2E ./internal/desktop/pdf
 
 bump: ## bump version + open a CHANGELOG entry: make bump BUMP=minor [NOTE="…"]
 	@test -n "$(BUMP)" || { echo 'usage: make bump BUMP=<patch|minor|major> [NOTE="…"]'; exit 1; }
@@ -49,9 +90,9 @@ hooks: ## install the repo git hooks (version guard on push)
 	git config core.hooksPath .githooks
 	@echo "✓ core.hooksPath → .githooks"
 
-preview: ## assemble the reference example and open it in a browser
+preview: go-build ## assemble the reference example and open it in a browser
 	@mkdir -p $(FIXDIR)
-	node scripts/assemble.mjs $(EXAMPLE) --out $(FIXDIR)/preview.html
+	bin/whydiff-local assemble $(EXAMPLE) --out $(FIXDIR)/preview.html
 	open $(FIXDIR)/preview.html
 
 fixtures: ## list the fixture projects and what each one is for
@@ -60,22 +101,24 @@ fixtures: ## list the fixture projects and what each one is for
 fixture-%: ## prepare fixture <name> in $(FIXDIR)/<name>
 	@node tests/fixtures/prepare.mjs $*
 
-run-%: fixture-% ## prepare fixture <name> and open Claude there with this working tree
+# go-build first: the plugin's bin/whydiff launcher runs bin/whydiff-local when it exists, so the
+# session uses the binary built from this working tree, not a downloaded release.
+run-%: go-build fixture-% ## prepare fixture <name> and open Claude there with this working tree
 	@echo ""
 	@echo "→ in the session: /whydiff HEAD~1..HEAD"
 	@echo ""
 	@cd $(FIXDIR)/$* && claude --plugin-dir $(PLUGIN_DIR)
 
-report-%: ## show the timing report from the last run against fixture <name>
-	@node scripts/timing.mjs report --repo $(FIXDIR)/$*
+report-%: go-build ## show the timing report from the last run against fixture <name>
+	@bin/whydiff-local timing report --repo $(FIXDIR)/$*
 	@cat $(FIXDIR)/$*/.whydiff/timing-report.md
 
 map-%: ## open the HTML map produced by the last run against fixture <name>
 	@open $$(ls -t $(FIXDIR)/$*/.whydiff/*.html | head -1)
 
-serve-%: ## serve fixture <name>'s map with live Q&A (asks via `claude -p`)
+serve-%: go-build ## serve fixture <name>'s map with live Q&A (asks via `claude -p`)
 	@echo "→ open the printed URL; the ask UI exists only on this served copy"
-	@node scripts/serve.mjs $(FIXDIR)/$*/.whydiff/review-map.json --repo $(FIXDIR)/$*
+	@bin/whydiff-local serve $(FIXDIR)/$*/.whydiff/review-map.json --repo $(FIXDIR)/$*
 
 # Re-record the viewer screenshot baselines — ONLY after a deliberate visual change, and
 # look at every changed PNG before committing. Both platforms: this Mac (-darwin) and the

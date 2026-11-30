@@ -1,8 +1,39 @@
 # Plan: a desktop app for whydiff (a host over the core)
 
-Status: **proposed / direction** (2026-08-12). Not committed to a release — a plan to
-move toward gradually. Captures the vision, the stack decision, the real hard parts,
-and an MVP sequence so the direction stays coherent as we take it one step at a time.
+Status: **shipped**, rebuilt on Wails v2 (2026-11). The phases below are the history of the
+Electron build (2026-08); the current architecture is the next section.
+
+## Now: one Go executable (Wails v2)
+
+whydiff's deterministic layer moved from Node scripts to a Go binary, and the app moved with
+it from Electron to **Wails v2** (system WebView: WebKit on macOS, WebView2 on Windows,
+WebKitGTK on Linux) — the same stack as the sibling dashboard project. What changed and why:
+
+- **One executable is the app and the `whydiff` CLI.** `app/` is `package main` of the
+  repository's Go module; started with a command it dispatches `internal/cli`. An analysis
+  the app starts runs `claude` with the plugin (embedded, extracted to a version-keyed cache)
+  and `WHYDIFF_BIN=<the app>`, so every step of the run is the app itself. No Node anywhere.
+- **The renderer stayed.** `app/src/renderer` (React, Vite) is the Wails frontend; the
+  `window.api` the components call is a thin shim over the Wails bindings
+  (`app/src/renderer/bridge.js`). Main-process logic — store, settings (the GitHub token in the
+  OS keychain), git browsing, GitHub clone and PRs, update check, window state, PATH
+  resolution — is `internal/desktop`.
+- **A map window is its own process.** Wails v2 has one window per process, so the main window
+  starts `<app> __map-window --analysis <id>`, which runs `whydiff serve` and proxies it through
+  the Wails asset server (same origin, so the bindings work). Its bridge defines
+  `window.whydiff.exportPdf`, which is how the viewer knows it is in the app.
+- **PDF export prints with the user's Chrome, Chromium or Edge** (chromedp), locates the note
+  anchors with pdfjs in that browser and writes the comments with pdfcpu —
+  `internal/desktop/pdf`, contract in `docs/pdf-export.md`. Without such a browser it says so
+  and offers the system print dialog.
+- **Appearance on macOS** goes through cgo (`app/theme_darwin.go`): Wails v2's theme calls do
+  nothing there.
+- **Builds and releases:** `make app` locally; `desktop.yml` builds per OS (macOS universal,
+  ad-hoc signed; Windows NSIS; Linux AppImage) under the installer names the Electron builds had,
+  so download links and installed apps' update checks keep working. The GitHub token an Electron
+  install saved cannot be decrypted outside Electron: users enter it once more.
+
+The rest of this document is the original plan and its Electron-era phases, kept as history.
 
 ## Vision
 
@@ -33,7 +64,12 @@ renders the map with ask / instruct / options / Tasks / worktree-work. So the ap
 layer is largely done. The app adds what's missing: a project manager, an analyses
 index, and a git-history browser.
 
-## Stack decision
+## Stack decision (2026-08; superseded — see "Now" above)
+
+When the pipeline was Node end to end, Electron was the reuse-maximising choice below. Once the
+pipeline became a Go binary, the reason disappeared and the "Tauri later" alternative's argument
+(a system webview, ~10 MB instead of ~120 MB) applied — taken with Wails v2, which keeps the
+backend in the same Go module instead of adding Rust.
 
 | Layer | Choice (MVP) | Why |
 |---|---|---|

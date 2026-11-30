@@ -1,0 +1,5065 @@
+{
+ "translatableStrings": {
+  "args": [
+   {
+    "meta": {
+     "project": "acme-api",
+     "lang": "en",
+     "ref": "main..feature/rate-limit",
+     "generatedAt": "2026-08-04",
+     "title": "Per-key API rate limiting",
+     "stats": {
+      "filesChanged": 4,
+      "filesNew": 3,
+      "added": 354,
+      "deleted": 6,
+      "attentionFiles": 2
+     }
+    },
+    "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+    "story": [
+     {
+      "label": "Goal",
+      "group": "docs",
+      "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "link": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+     },
+     {
+      "label": "Step 1 · middleware",
+      "group": "core",
+      "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "branches": [
+       [
+        "allowed",
+        "request passes through, remaining tokens reported in the response headers"
+       ],
+       [
+        "throttled",
+        "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+       ]
+      ],
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+     },
+     {
+      "label": "Consequence · Redis",
+      "group": "infra",
+      "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "link": "limits differ per environment, so they come from config rather than constants"
+     },
+     {
+      "label": "Consequence · config",
+      "group": "ops",
+      "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "link": "fixing the behavior"
+     },
+     {
+      "label": "Confirmation",
+      "group": "test",
+      "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "groups": [
+     {
+      "id": "docs",
+      "name": "Decision record",
+      "role": "context",
+      "tag": "Context · read first",
+      "why": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "id": "core",
+      "name": "Core: token bucket and the 429 path",
+      "role": "read",
+      "tag": "Cause · read carefully",
+      "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "id": "infra",
+      "name": "Redis: atomic counters",
+      "role": "verify-pattern",
+      "tag": "One pattern · verify atomicity",
+      "why": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "ops",
+      "name": "Config & rollout",
+      "role": "ops",
+      "tag": "Ops · deploy checklist",
+      "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "id": "test",
+      "name": "Behavior fixed by tests",
+      "role": "spec",
+      "tag": "Tests · collapsed",
+      "collapsed": true,
+      "why": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "files": {
+     "docs/rate-limiting.md": {
+      "service": "docs",
+      "role": "new file — scope decisions",
+      "add": 84,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "frag": [
+       [
+        "ctx",
+        "## Scope decisions"
+       ],
+       [
+        "ctx",
+        "- Token bucket, not sliding window: constant memory, allows bursts."
+       ],
+       [
+        "ctx",
+        "- Fail-open on Redis outage: availability over strictness."
+       ],
+       [
+        "ctx",
+        "- Health checks and webhooks are not throttled (outside /api/*)."
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "Scope: token bucket, fail-open, /api/* only"
+       ]
+      ]
+     },
+     "src/middleware/rateLimit.ts": {
+      "service": "backend",
+      "role": "new file — the limiter",
+      "add": 96,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "frag": [
+       [
+        "add",
+        "const key = req.get('x-api-key') ?? req.ip;"
+       ],
+       [
+        "add",
+        "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+       ],
+       [
+        "add",
+        "if (tokens < 0) {"
+       ],
+       [
+        "add",
+        "  res.set('Retry-After', String(retryAfterSeconds));"
+       ],
+       [
+        "add",
+        "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+       ],
+       [
+        "add",
+        "}"
+       ],
+       [
+        "add",
+        "res.set('X-RateLimit-Remaining', String(tokens));"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "takeToken() → pass with headers | 429 Retry-After"
+       ]
+      ]
+     },
+     "src/routes/api.ts": {
+      "service": "backend",
+      "role": "wires the middleware",
+      "add": 9,
+      "del": 2,
+      "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "frag": [
+       [
+        "ctx",
+        "apiRouter.use(requireAuth);"
+       ],
+       [
+        "add",
+        "apiRouter.use(rateLimit(config.rateLimit));"
+       ],
+       [
+        "ctx",
+        "apiRouter.get('/projects', listProjects);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "apiRouter.use(rateLimit(...)) after auth"
+       ]
+      ]
+     },
+     "src/middleware/errorHandler.ts": {
+      "service": "backend",
+      "role": "429 in the shared shape",
+      "add": 14,
+      "del": 3,
+      "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "frag": [
+       [
+        "ctx",
+        "if (err instanceof ApiError) {"
+       ],
+       [
+        "add",
+        "  // Retry-After is already on the response when the limiter threw."
+       ],
+       [
+        "add",
+        "  return res.status(err.status).json({ code: err.code, message: err.message });"
+       ],
+       [
+        "ctx",
+        "}"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "429 renders the standard { code, message } body"
+       ]
+      ]
+     },
+     "src/lib/redis.ts": {
+      "service": "backend",
+      "role": "atomic take-token helper",
+      "add": 18,
+      "del": 0,
+      "why": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "frag": [
+       [
+        "add",
+        "const TAKE_TOKEN_LUA = `"
+       ],
+       [
+        "add",
+        "  local n = redis.call('INCR', KEYS[1])"
+       ],
+       [
+        "add",
+        "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+       ],
+       [
+        "add",
+        "  return n`;"
+       ],
+       [
+        "add",
+        "export const takeToken = (redis, key, cfg) =>"
+       ],
+       [
+        "add",
+        "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "INCR + EXPIRE as one Lua script (atomic)"
+       ]
+      ]
+     },
+     "src/config.ts": {
+      "service": "backend",
+      "role": "limits from env",
+      "add": 12,
+      "del": 1,
+      "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "frag": [
+       [
+        "add",
+        "rateLimit: {"
+       ],
+       [
+        "add",
+        "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+       ],
+       [
+        "add",
+        "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+       ],
+       [
+        "add",
+        "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+       ],
+       [
+        "add",
+        "},"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "RATE_LIMIT_RPM unset → limiter off"
+       ]
+      ]
+     },
+     "test/rateLimit.test.ts": {
+      "service": "test",
+      "role": "new file — 12 tests",
+      "add": 121,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "frag": [
+       [
+        "ctx",
+        "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+       ],
+       [
+        "ctx",
+        "test('throttled request → 429, Retry-After, standard error body')"
+       ],
+       [
+        "ctx",
+        "test('keys are isolated: client A cannot exhaust client B')"
+       ],
+       [
+        "ctx",
+        "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "12 tests: refill math, both outcomes, isolation"
+       ]
+      ]
+     }
+    },
+    "edges": [
+     [
+      "src/routes/api.ts",
+      "src/middleware/rateLimit.ts",
+      "the /api/* group mounts the limiter after auth"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "bucket state lives in the atomic take-token counter"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/config.ts",
+      "rpm and burst come from config, not constants"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "the 429 renders through the shared error shape"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      "src/middleware/rateLimit.ts",
+      "pins refill math and both outcomes"
+     ]
+    ],
+    "storyboard": {
+     "title": "How a request is limited now",
+     "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+     "cards": [
+      {
+       "id": "client",
+       "kind": "app",
+       "title": "API client",
+       "text": "Calls a public /api endpoint with its API key.",
+       "status": "same"
+      },
+      {
+       "id": "limiter",
+       "kind": "auth",
+       "title": "Rate limiter",
+       "text": "Takes one token from this key's bucket before the request goes on.",
+       "status": "added",
+       "files": [
+        "src/middleware/rateLimit.ts"
+       ]
+      },
+      {
+       "id": "bucket",
+       "kind": "database",
+       "title": "Token bucket",
+       "text": "Counts what each key has left in Redis, refilled every minute.",
+       "status": "added",
+       "files": [
+        "src/lib/redis.ts"
+       ]
+      },
+      {
+       "id": "handler",
+       "kind": "service",
+       "title": "The endpoint",
+       "text": "Does the work as before, only when a token was left.",
+       "status": "same",
+       "files": [
+        "src/routes/api.ts"
+       ]
+      },
+      {
+       "id": "reject",
+       "kind": "notification",
+       "title": "429 answer",
+       "text": "Tells the client to slow down and when to retry.",
+       "status": "added",
+       "files": [
+        "src/middleware/errorHandler.ts"
+       ],
+       "warning": "Fails open: if Redis is down every request passes unlimited."
+      }
+     ],
+     "arrows": [
+      {
+       "from": "client",
+       "to": "limiter",
+       "label": "each request"
+      },
+      {
+       "from": "limiter",
+       "to": "bucket",
+       "label": "take a token",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "handler",
+       "label": "token left",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "reject",
+       "label": "bucket empty",
+       "status": "added"
+      }
+     ]
+    },
+    "diagrams": [
+     {
+      "kind": "flow-diff",
+      "title": "Request path: before / after",
+      "caption": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "mermaid": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/middleware/errorHandler.ts",
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "kind": "components",
+      "title": "Where bucket state lives",
+      "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "mermaid": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/lib/redis.ts",
+       "src/config.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     }
+    ],
+    "standards": [
+     {
+      "severity": "warn",
+      "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "file": "src/middleware/rateLimit.ts",
+      "line": 41,
+      "pattern": "config-first: all tunables live in src/config.ts"
+     },
+     {
+      "severity": "info",
+      "finding": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "file": "src/lib/redis.ts",
+      "line": 12
+     },
+     {
+      "severity": "ok",
+      "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+     }
+    ],
+    "tests": {
+     "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+     "fixed": [
+      "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "Per-key isolation: one client cannot drain another client's bucket",
+      "IP fallback is used when no API key header is present",
+      "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+     ],
+     "gaps": [
+      "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "Retry-After correctness across a window boundary (clock skew)"
+     ],
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    },
+    "ops": {
+     "env": [
+      {
+       "name": "RATE_LIMIT_RPM",
+       "status": "added",
+       "note": "requests per minute per key; unset = limiter off"
+      },
+      {
+       "name": "RATE_LIMIT_BURST",
+       "status": "added",
+       "note": "bucket size; defaults to 10"
+      }
+     ],
+     "migrations": [],
+     "deploy": [
+      "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+     ],
+     "note": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+    },
+    "blastRadius": [
+     {
+      "path": "src/routes/webhooks.ts",
+      "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+     },
+     {
+      "path": "ops/nginx.conf",
+      "why": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+     },
+     {
+      "path": "src/middleware/auth.ts",
+      "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+     }
+    ],
+    "manifest": [
+     [
+      "docs/rate-limiting.md",
+      84,
+      0,
+      "docs",
+      true
+     ],
+     [
+      "src/config.ts",
+      12,
+      1,
+      "ops"
+     ],
+     [
+      "src/lib/redis.ts",
+      18,
+      0,
+      "infra"
+     ],
+     [
+      "src/middleware/errorHandler.ts",
+      14,
+      3,
+      "core"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      96,
+      0,
+      "core",
+      true
+     ],
+     [
+      "src/routes/api.ts",
+      9,
+      2,
+      "core"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      121,
+      0,
+      "test",
+      true
+     ]
+    ]
+   }
+  ],
+  "out": [
+   {
+    "id": "[\"meta\",\"title\"]",
+    "text": "Per-key API rate limiting"
+   },
+   {
+    "id": "[\"intent\"]",
+    "text": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget."
+   },
+   {
+    "id": "[\"story\",0,\"label\"]",
+    "text": "Goal"
+   },
+   {
+    "id": "[\"story\",2,\"label\"]",
+    "text": "Step 1 · middleware"
+   },
+   {
+    "id": "[\"story\",4,\"label\"]",
+    "text": "Consequence · Redis"
+   },
+   {
+    "id": "[\"story\",6,\"label\"]",
+    "text": "Consequence · config"
+   },
+   {
+    "id": "[\"story\",8,\"label\"]",
+    "text": "Confirmation"
+   },
+   {
+    "id": "[\"story\",0,\"text\"]",
+    "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development."
+   },
+   {
+    "id": "[\"story\",2,\"text\"]",
+    "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:"
+   },
+   {
+    "id": "[\"story\",4,\"text\"]",
+    "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up."
+   },
+   {
+    "id": "[\"story\",6,\"text\"]",
+    "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change."
+   },
+   {
+    "id": "[\"story\",8,\"text\"]",
+    "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset."
+   },
+   {
+    "id": "[\"story\",1,\"link\"]",
+    "text": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+   },
+   {
+    "id": "[\"story\",3,\"link\"]",
+    "text": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+   },
+   {
+    "id": "[\"story\",5,\"link\"]",
+    "text": "limits differ per environment, so they come from config rather than constants"
+   },
+   {
+    "id": "[\"story\",7,\"link\"]",
+    "text": "fixing the behavior"
+   },
+   {
+    "id": "[\"groups\",0,\"name\"]",
+    "text": "Decision record"
+   },
+   {
+    "id": "[\"groups\",1,\"name\"]",
+    "text": "Core: token bucket and the 429 path"
+   },
+   {
+    "id": "[\"groups\",2,\"name\"]",
+    "text": "Redis: atomic counters"
+   },
+   {
+    "id": "[\"groups\",3,\"name\"]",
+    "text": "Config & rollout"
+   },
+   {
+    "id": "[\"groups\",4,\"name\"]",
+    "text": "Behavior fixed by tests"
+   },
+   {
+    "id": "[\"groups\",0,\"tag\"]",
+    "text": "Context · read first"
+   },
+   {
+    "id": "[\"groups\",1,\"tag\"]",
+    "text": "Cause · read carefully"
+   },
+   {
+    "id": "[\"groups\",2,\"tag\"]",
+    "text": "One pattern · verify atomicity"
+   },
+   {
+    "id": "[\"groups\",3,\"tag\"]",
+    "text": "Ops · deploy checklist"
+   },
+   {
+    "id": "[\"groups\",4,\"tag\"]",
+    "text": "Tests · collapsed"
+   },
+   {
+    "id": "[\"groups\",0,\"why\"]",
+    "text": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter."
+   },
+   {
+    "id": "[\"groups\",1,\"why\"]",
+    "text": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own."
+   },
+   {
+    "id": "[\"groups\",2,\"why\"]",
+    "text": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close."
+   },
+   {
+    "id": "[\"groups\",3,\"why\"]",
+    "text": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var."
+   },
+   {
+    "id": "[\"groups\",4,\"why\"]",
+    "text": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior."
+   },
+   {
+    "id": "[\"files\",\"docs/rate-limiting.md\",\"role\"]",
+    "text": "new file — scope decisions"
+   },
+   {
+    "id": "[\"files\",\"src/middleware/rateLimit.ts\",\"role\"]",
+    "text": "new file — the limiter"
+   },
+   {
+    "id": "[\"files\",\"src/routes/api.ts\",\"role\"]",
+    "text": "wires the middleware"
+   },
+   {
+    "id": "[\"files\",\"src/middleware/errorHandler.ts\",\"role\"]",
+    "text": "429 in the shared shape"
+   },
+   {
+    "id": "[\"files\",\"src/lib/redis.ts\",\"role\"]",
+    "text": "atomic take-token helper"
+   },
+   {
+    "id": "[\"files\",\"src/config.ts\",\"role\"]",
+    "text": "limits from env"
+   },
+   {
+    "id": "[\"files\",\"test/rateLimit.test.ts\",\"role\"]",
+    "text": "new file — 12 tests"
+   },
+   {
+    "id": "[\"files\",\"docs/rate-limiting.md\",\"why\"]",
+    "text": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope."
+   },
+   {
+    "id": "[\"files\",\"src/middleware/rateLimit.ts\",\"why\"]",
+    "text": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response."
+   },
+   {
+    "id": "[\"files\",\"src/routes/api.ts\",\"why\"]",
+    "text": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled."
+   },
+   {
+    "id": "[\"files\",\"src/middleware/errorHandler.ts\",\"why\"]",
+    "text": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere."
+   },
+   {
+    "id": "[\"files\",\"src/lib/redis.ts\",\"why\"]",
+    "text": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race."
+   },
+   {
+    "id": "[\"files\",\"src/config.ts\",\"why\"]",
+    "text": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path."
+   },
+   {
+    "id": "[\"files\",\"test/rateLimit.test.ts\",\"why\"]",
+    "text": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset."
+   },
+   {
+    "id": "[\"edges\",0,2]",
+    "text": "the /api/* group mounts the limiter after auth"
+   },
+   {
+    "id": "[\"edges\",1,2]",
+    "text": "bucket state lives in the atomic take-token counter"
+   },
+   {
+    "id": "[\"edges\",2,2]",
+    "text": "rpm and burst come from config, not constants"
+   },
+   {
+    "id": "[\"edges\",3,2]",
+    "text": "the 429 renders through the shared error shape"
+   },
+   {
+    "id": "[\"edges\",4,2]",
+    "text": "pins refill math and both outcomes"
+   },
+   {
+    "id": "[\"diagrams\",0,\"title\"]",
+    "text": "Request path: before / after"
+   },
+   {
+    "id": "[\"diagrams\",1,\"title\"]",
+    "text": "Where bucket state lives"
+   },
+   {
+    "id": "[\"diagrams\",0,\"caption\"]",
+    "text": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides."
+   },
+   {
+    "id": "[\"diagrams\",1,\"caption\"]",
+    "text": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new)."
+   },
+   {
+    "id": "[\"storyboard\",\"title\"]",
+    "text": "How a request is limited now"
+   },
+   {
+    "id": "[\"storyboard\",\"caption\"]",
+    "text": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",0,\"title\"]",
+    "text": "API client"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",1,\"title\"]",
+    "text": "Rate limiter"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",2,\"title\"]",
+    "text": "Token bucket"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",3,\"title\"]",
+    "text": "The endpoint"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",4,\"title\"]",
+    "text": "429 answer"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",0,\"text\"]",
+    "text": "Calls a public /api endpoint with its API key."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",1,\"text\"]",
+    "text": "Takes one token from this key's bucket before the request goes on."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",2,\"text\"]",
+    "text": "Counts what each key has left in Redis, refilled every minute."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",3,\"text\"]",
+    "text": "Does the work as before, only when a token was left."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",4,\"text\"]",
+    "text": "Tells the client to slow down and when to retry."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",4,\"warning\"]",
+    "text": "Fails open: if Redis is down every request passes unlimited."
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",0,\"label\"]",
+    "text": "each request"
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",1,\"label\"]",
+    "text": "take a token"
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",2,\"label\"]",
+    "text": "token left"
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",3,\"label\"]",
+    "text": "bucket empty"
+   },
+   {
+    "id": "[\"standards\",0,\"finding\"]",
+    "text": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it."
+   },
+   {
+    "id": "[\"standards\",1,\"finding\"]",
+    "text": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib."
+   },
+   {
+    "id": "[\"standards\",2,\"finding\"]",
+    "text": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+   },
+   {
+    "id": "[\"standards\",0,\"pattern\"]",
+    "text": "config-first: all tunables live in src/config.ts"
+   },
+   {
+    "id": "[\"tests\",\"summary\"]",
+    "text": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path."
+   },
+   {
+    "id": "[\"tests\",\"fixed\",0]",
+    "text": "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST"
+   },
+   {
+    "id": "[\"tests\",\"fixed\",1]",
+    "text": "Throttled request → 429 with Retry-After and the standard { code, message } body"
+   },
+   {
+    "id": "[\"tests\",\"fixed\",2]",
+    "text": "Per-key isolation: one client cannot drain another client's bucket"
+   },
+   {
+    "id": "[\"tests\",\"fixed\",3]",
+    "text": "IP fallback is used when no API key header is present"
+   },
+   {
+    "id": "[\"tests\",\"fixed\",4]",
+    "text": "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+   },
+   {
+    "id": "[\"tests\",\"gaps\",0]",
+    "text": "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)"
+   },
+   {
+    "id": "[\"tests\",\"gaps\",1]",
+    "text": "Fail-open when Redis is down — the decision exists in docs, not in a test"
+   },
+   {
+    "id": "[\"tests\",\"gaps\",2]",
+    "text": "Retry-After correctness across a window boundary (clock skew)"
+   },
+   {
+    "id": "[\"ops\",\"env\",0,\"note\"]",
+    "text": "requests per minute per key; unset = limiter off"
+   },
+   {
+    "id": "[\"ops\",\"env\",1,\"note\"]",
+    "text": "bucket size; defaults to 10"
+   },
+   {
+    "id": "[\"ops\",\"deploy\",0]",
+    "text": "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var"
+   },
+   {
+    "id": "[\"ops\",\"deploy\",1]",
+    "text": "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+   },
+   {
+    "id": "[\"ops\",\"note\"]",
+    "text": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+   },
+   {
+    "id": "[\"blastRadius\",0,\"why\"]",
+    "text": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+   },
+   {
+    "id": "[\"blastRadius\",1,\"why\"]",
+    "text": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+   },
+   {
+    "id": "[\"blastRadius\",2,\"why\"]",
+    "text": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",2]",
+    "text": "Request to /api/*"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",4]",
+    "text": "Auth"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",7]",
+    "text": "(before) straight to handler"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",10]",
+    "text": "Handler"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",13]",
+    "text": "Tokens left<br/>in the bucket?"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",16]",
+    "text": "yes"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",19]",
+    "text": "no"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",21]",
+    "text": "429 Too Many Requests<br/>Retry-After + standard error body"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",2]",
+    "text": "Redis"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",5]",
+    "text": "rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",9]",
+    "text": "routes /api/*"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",11]",
+    "text": "rateLimit middleware"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",14]",
+    "text": "take token"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",17]",
+    "text": "config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",20]",
+    "text": "429 via shared shape"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",22]",
+    "text": "errorHandler"
+   }
+  ]
+ },
+ "applyTranslation": {
+  "args": [
+   {
+    "meta": {
+     "project": "acme-api",
+     "lang": "en",
+     "ref": "main..feature/rate-limit",
+     "generatedAt": "2026-08-04",
+     "title": "Per-key API rate limiting",
+     "stats": {
+      "filesChanged": 4,
+      "filesNew": 3,
+      "added": 354,
+      "deleted": 6,
+      "attentionFiles": 2
+     }
+    },
+    "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+    "story": [
+     {
+      "label": "Goal",
+      "group": "docs",
+      "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "link": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+     },
+     {
+      "label": "Step 1 · middleware",
+      "group": "core",
+      "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "branches": [
+       [
+        "allowed",
+        "request passes through, remaining tokens reported in the response headers"
+       ],
+       [
+        "throttled",
+        "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+       ]
+      ],
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+     },
+     {
+      "label": "Consequence · Redis",
+      "group": "infra",
+      "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "link": "limits differ per environment, so they come from config rather than constants"
+     },
+     {
+      "label": "Consequence · config",
+      "group": "ops",
+      "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "link": "fixing the behavior"
+     },
+     {
+      "label": "Confirmation",
+      "group": "test",
+      "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "groups": [
+     {
+      "id": "docs",
+      "name": "Decision record",
+      "role": "context",
+      "tag": "Context · read first",
+      "why": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "id": "core",
+      "name": "Core: token bucket and the 429 path",
+      "role": "read",
+      "tag": "Cause · read carefully",
+      "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "id": "infra",
+      "name": "Redis: atomic counters",
+      "role": "verify-pattern",
+      "tag": "One pattern · verify atomicity",
+      "why": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "ops",
+      "name": "Config & rollout",
+      "role": "ops",
+      "tag": "Ops · deploy checklist",
+      "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "id": "test",
+      "name": "Behavior fixed by tests",
+      "role": "spec",
+      "tag": "Tests · collapsed",
+      "collapsed": true,
+      "why": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "files": {
+     "docs/rate-limiting.md": {
+      "service": "docs",
+      "role": "new file — scope decisions",
+      "add": 84,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "frag": [
+       [
+        "ctx",
+        "## Scope decisions"
+       ],
+       [
+        "ctx",
+        "- Token bucket, not sliding window: constant memory, allows bursts."
+       ],
+       [
+        "ctx",
+        "- Fail-open on Redis outage: availability over strictness."
+       ],
+       [
+        "ctx",
+        "- Health checks and webhooks are not throttled (outside /api/*)."
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "Scope: token bucket, fail-open, /api/* only"
+       ]
+      ]
+     },
+     "src/middleware/rateLimit.ts": {
+      "service": "backend",
+      "role": "new file — the limiter",
+      "add": 96,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "frag": [
+       [
+        "add",
+        "const key = req.get('x-api-key') ?? req.ip;"
+       ],
+       [
+        "add",
+        "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+       ],
+       [
+        "add",
+        "if (tokens < 0) {"
+       ],
+       [
+        "add",
+        "  res.set('Retry-After', String(retryAfterSeconds));"
+       ],
+       [
+        "add",
+        "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+       ],
+       [
+        "add",
+        "}"
+       ],
+       [
+        "add",
+        "res.set('X-RateLimit-Remaining', String(tokens));"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "takeToken() → pass with headers | 429 Retry-After"
+       ]
+      ]
+     },
+     "src/routes/api.ts": {
+      "service": "backend",
+      "role": "wires the middleware",
+      "add": 9,
+      "del": 2,
+      "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "frag": [
+       [
+        "ctx",
+        "apiRouter.use(requireAuth);"
+       ],
+       [
+        "add",
+        "apiRouter.use(rateLimit(config.rateLimit));"
+       ],
+       [
+        "ctx",
+        "apiRouter.get('/projects', listProjects);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "apiRouter.use(rateLimit(...)) after auth"
+       ]
+      ]
+     },
+     "src/middleware/errorHandler.ts": {
+      "service": "backend",
+      "role": "429 in the shared shape",
+      "add": 14,
+      "del": 3,
+      "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "frag": [
+       [
+        "ctx",
+        "if (err instanceof ApiError) {"
+       ],
+       [
+        "add",
+        "  // Retry-After is already on the response when the limiter threw."
+       ],
+       [
+        "add",
+        "  return res.status(err.status).json({ code: err.code, message: err.message });"
+       ],
+       [
+        "ctx",
+        "}"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "429 renders the standard { code, message } body"
+       ]
+      ]
+     },
+     "src/lib/redis.ts": {
+      "service": "backend",
+      "role": "atomic take-token helper",
+      "add": 18,
+      "del": 0,
+      "why": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "frag": [
+       [
+        "add",
+        "const TAKE_TOKEN_LUA = `"
+       ],
+       [
+        "add",
+        "  local n = redis.call('INCR', KEYS[1])"
+       ],
+       [
+        "add",
+        "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+       ],
+       [
+        "add",
+        "  return n`;"
+       ],
+       [
+        "add",
+        "export const takeToken = (redis, key, cfg) =>"
+       ],
+       [
+        "add",
+        "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "INCR + EXPIRE as one Lua script (atomic)"
+       ]
+      ]
+     },
+     "src/config.ts": {
+      "service": "backend",
+      "role": "limits from env",
+      "add": 12,
+      "del": 1,
+      "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "frag": [
+       [
+        "add",
+        "rateLimit: {"
+       ],
+       [
+        "add",
+        "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+       ],
+       [
+        "add",
+        "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+       ],
+       [
+        "add",
+        "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+       ],
+       [
+        "add",
+        "},"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "RATE_LIMIT_RPM unset → limiter off"
+       ]
+      ]
+     },
+     "test/rateLimit.test.ts": {
+      "service": "test",
+      "role": "new file — 12 tests",
+      "add": 121,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "frag": [
+       [
+        "ctx",
+        "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+       ],
+       [
+        "ctx",
+        "test('throttled request → 429, Retry-After, standard error body')"
+       ],
+       [
+        "ctx",
+        "test('keys are isolated: client A cannot exhaust client B')"
+       ],
+       [
+        "ctx",
+        "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "12 tests: refill math, both outcomes, isolation"
+       ]
+      ]
+     }
+    },
+    "edges": [
+     [
+      "src/routes/api.ts",
+      "src/middleware/rateLimit.ts",
+      "the /api/* group mounts the limiter after auth"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "bucket state lives in the atomic take-token counter"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/config.ts",
+      "rpm and burst come from config, not constants"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "the 429 renders through the shared error shape"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      "src/middleware/rateLimit.ts",
+      "pins refill math and both outcomes"
+     ]
+    ],
+    "storyboard": {
+     "title": "How a request is limited now",
+     "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+     "cards": [
+      {
+       "id": "client",
+       "kind": "app",
+       "title": "API client",
+       "text": "Calls a public /api endpoint with its API key.",
+       "status": "same"
+      },
+      {
+       "id": "limiter",
+       "kind": "auth",
+       "title": "Rate limiter",
+       "text": "Takes one token from this key's bucket before the request goes on.",
+       "status": "added",
+       "files": [
+        "src/middleware/rateLimit.ts"
+       ]
+      },
+      {
+       "id": "bucket",
+       "kind": "database",
+       "title": "Token bucket",
+       "text": "Counts what each key has left in Redis, refilled every minute.",
+       "status": "added",
+       "files": [
+        "src/lib/redis.ts"
+       ]
+      },
+      {
+       "id": "handler",
+       "kind": "service",
+       "title": "The endpoint",
+       "text": "Does the work as before, only when a token was left.",
+       "status": "same",
+       "files": [
+        "src/routes/api.ts"
+       ]
+      },
+      {
+       "id": "reject",
+       "kind": "notification",
+       "title": "429 answer",
+       "text": "Tells the client to slow down and when to retry.",
+       "status": "added",
+       "files": [
+        "src/middleware/errorHandler.ts"
+       ],
+       "warning": "Fails open: if Redis is down every request passes unlimited."
+      }
+     ],
+     "arrows": [
+      {
+       "from": "client",
+       "to": "limiter",
+       "label": "each request"
+      },
+      {
+       "from": "limiter",
+       "to": "bucket",
+       "label": "take a token",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "handler",
+       "label": "token left",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "reject",
+       "label": "bucket empty",
+       "status": "added"
+      }
+     ]
+    },
+    "diagrams": [
+     {
+      "kind": "flow-diff",
+      "title": "Request path: before / after",
+      "caption": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "mermaid": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/middleware/errorHandler.ts",
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "kind": "components",
+      "title": "Where bucket state lives",
+      "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "mermaid": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/lib/redis.ts",
+       "src/config.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     }
+    ],
+    "standards": [
+     {
+      "severity": "warn",
+      "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "file": "src/middleware/rateLimit.ts",
+      "line": 41,
+      "pattern": "config-first: all tunables live in src/config.ts"
+     },
+     {
+      "severity": "info",
+      "finding": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "file": "src/lib/redis.ts",
+      "line": 12
+     },
+     {
+      "severity": "ok",
+      "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+     }
+    ],
+    "tests": {
+     "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+     "fixed": [
+      "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "Per-key isolation: one client cannot drain another client's bucket",
+      "IP fallback is used when no API key header is present",
+      "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+     ],
+     "gaps": [
+      "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "Retry-After correctness across a window boundary (clock skew)"
+     ],
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    },
+    "ops": {
+     "env": [
+      {
+       "name": "RATE_LIMIT_RPM",
+       "status": "added",
+       "note": "requests per minute per key; unset = limiter off"
+      },
+      {
+       "name": "RATE_LIMIT_BURST",
+       "status": "added",
+       "note": "bucket size; defaults to 10"
+      }
+     ],
+     "migrations": [],
+     "deploy": [
+      "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+     ],
+     "note": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+    },
+    "blastRadius": [
+     {
+      "path": "src/routes/webhooks.ts",
+      "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+     },
+     {
+      "path": "ops/nginx.conf",
+      "why": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+     },
+     {
+      "path": "src/middleware/auth.ts",
+      "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+     }
+    ],
+    "manifest": [
+     [
+      "docs/rate-limiting.md",
+      84,
+      0,
+      "docs",
+      true
+     ],
+     [
+      "src/config.ts",
+      12,
+      1,
+      "ops"
+     ],
+     [
+      "src/lib/redis.ts",
+      18,
+      0,
+      "infra"
+     ],
+     [
+      "src/middleware/errorHandler.ts",
+      14,
+      3,
+      "core"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      96,
+      0,
+      "core",
+      true
+     ],
+     [
+      "src/routes/api.ts",
+      9,
+      2,
+      "core"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      121,
+      0,
+      "test",
+      true
+     ]
+    ]
+   },
+   {
+    "[\"meta\",\"title\"]": {
+     "src": "Per-key API rate limiting",
+     "text": "PER-KEY API RATE LIMITING"
+    },
+    "[\"story\",0,\"label\"]": {
+     "src": "Goal",
+     "text": "GOAL"
+    },
+    "[\"story\",4,\"label\"]": {
+     "src": "Consequence · Redis",
+     "text": "CONSEQUENCE · REDIS"
+    },
+    "[\"story\",8,\"label\"]": {
+     "src": "Confirmation",
+     "text": "CONFIRMATION"
+    },
+    "[\"story\",2,\"text\"]": {
+     "src": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+     "text": "NEW <code>rateLimit</code> MIDDLEWARE ON THE <code>/api/*</code> ROUTE GROUP: REFILLS THE BUCKET FROM ELAPSED TIME, TAKES A TOKEN, SETS <code>X-RateLimit-Remaining</code>. TWO OUTCOMES:"
+    },
+    "[\"story\",6,\"text\"]": {
+     "src": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+     "text": "TWO NEW ENV VARS: <code>RATE_LIMIT_RPM</code> (REQUESTS PER MINUTE) AND <code>RATE_LIMIT_BURST</code>. UNSET RPM DISABLES THE LIMITER — DEVELOPMENT STAYS FRICTION-FREE, AND THE ROLLOUT IS A CONFIG CHANGE."
+    },
+    "[\"story\",1,\"link\"]": {
+     "src": "a limiter needs a decision point on the request path — that is a middleware in this codebase",
+     "text": "A LIMITER NEEDS A DECISION POINT ON THE REQUEST PATH — THAT IS A MIDDLEWARE IN THIS CODEBASE"
+    },
+    "[\"story\",5,\"link\"]": {
+     "src": "limits differ per environment, so they come from config rather than constants",
+     "text": "LIMITS DIFFER PER ENVIRONMENT, SO THEY COME FROM CONFIG RATHER THAN CONSTANTS"
+    },
+    "[\"groups\",0,\"name\"]": {
+     "src": "Decision record",
+     "text": "DECISION RECORD"
+    },
+    "[\"groups\",2,\"name\"]": {
+     "src": "Redis: atomic counters",
+     "text": "REDIS: ATOMIC COUNTERS"
+    },
+    "[\"groups\",4,\"name\"]": {
+     "src": "Behavior fixed by tests",
+     "text": "BEHAVIOR FIXED BY TESTS"
+    },
+    "[\"groups\",1,\"tag\"]": {
+     "src": "Cause · read carefully",
+     "text": "CAUSE · READ CAREFULLY"
+    },
+    "[\"groups\",3,\"tag\"]": {
+     "src": "Ops · deploy checklist",
+     "text": "OPS · DEPLOY CHECKLIST"
+    },
+    "[\"groups\",0,\"why\"]": {
+     "src": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+     "text": "FIXES THE SCOPE DECISIONS: TOKEN BUCKET OVER SLIDING WINDOW (CHEAPER, BURST-FRIENDLY), FAIL-OPEN WHEN REDIS IS DOWN (AVAILABILITY OVER STRICTNESS FOR A PUBLIC API), HEALTH CHECKS AND WEBHOOKS STAY OUTSIDE THE LIMITER."
+    },
+    "[\"groups\",2,\"why\"]": {
+     "src": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+     "text": "ONE NEW HELPER, ONE PATTERN TO VERIFY: THE INCR+EXPIRE PAIR MUST BE A SINGLE ATOMIC SCRIPT, AND EVERY KEY MUST CARRY A TTL — A KEYLESS EXPIRE OR A TWO-STEP COUNTER REINTRODUCES THE RACE THIS EXISTS TO CLOSE."
+    },
+    "[\"groups\",4,\"why\"]": {
+     "src": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+     "text": "12 TESTS PIN THE REFILL MATH (INCLUDING BURST), BOTH MIDDLEWARE OUTCOMES, PER-KEY ISOLATION, THE 429 SHAPE WITH RETRY-AFTER, AND THE DISABLED-BY-DEFAULT BEHAVIOR."
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"role\"]": {
+     "src": "new file — the limiter",
+     "text": "NEW FILE — THE LIMITER"
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"role\"]": {
+     "src": "429 in the shared shape",
+     "text": "429 IN THE SHARED SHAPE"
+    },
+    "[\"files\",\"src/config.ts\",\"role\"]": {
+     "src": "limits from env",
+     "text": "LIMITS FROM ENV"
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"why\"]": {
+     "src": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+     "text": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> SCOPE."
+    },
+    "[\"files\",\"src/routes/api.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+     "text": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> ROUTER GROUP, AFTER AUTH (SO THE KEY IS KNOWN) AND BEFORE HANDLERS. HEALTH AND WEBHOOK ROUTES LIVE OUTSIDE THE GROUP AND STAY UNTHROTTLED."
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+     "text": "<b>What happened:</b> <code>takeToken</code> RUNS INCR AND EXPIRE AS ONE LUA SCRIPT — THE COUNTER AND ITS TTL CAN NEVER DIVERGE, AND CONCURRENT REQUESTS CANNOT LOSE INCREMENTS. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race."
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+     "text": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset."
+    },
+    "[\"edges\",1,2]": {
+     "src": "bucket state lives in the atomic take-token counter",
+     "text": "BUCKET STATE LIVES IN THE ATOMIC TAKE-TOKEN COUNTER"
+    },
+    "[\"edges\",3,2]": {
+     "src": "the 429 renders through the shared error shape",
+     "text": "THE 429 RENDERS THROUGH THE SHARED ERROR SHAPE"
+    },
+    "[\"diagrams\",0,\"title\"]": {
+     "src": "Request path: before / after",
+     "text": "REQUEST PATH: BEFORE / AFTER"
+    },
+    "[\"diagrams\",0,\"caption\"]": {
+     "src": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+     "text": "DASHED OUTLINE IS THE PATH THAT WENT AWAY. REQUESTS USED TO GO STRAIGHT TO THE HANDLER; NOW THE BUCKET DECIDES."
+    },
+    "[\"storyboard\",\"title\"]": {
+     "src": "How a request is limited now",
+     "text": "HOW A REQUEST IS LIMITED NOW"
+    },
+    "[\"storyboard\",\"cards\",0,\"title\"]": {
+     "src": "API client",
+     "text": "API CLIENT"
+    },
+    "[\"storyboard\",\"cards\",2,\"title\"]": {
+     "src": "Token bucket",
+     "text": "TOKEN BUCKET"
+    },
+    "[\"storyboard\",\"cards\",4,\"title\"]": {
+     "src": "429 answer",
+     "text": "429 ANSWER"
+    },
+    "[\"storyboard\",\"cards\",1,\"text\"]": {
+     "src": "Takes one token from this key's bucket before the request goes on.",
+     "text": "TAKES ONE TOKEN FROM THIS KEY'S BUCKET BEFORE THE REQUEST GOES ON."
+    },
+    "[\"storyboard\",\"cards\",3,\"text\"]": {
+     "src": "Does the work as before, only when a token was left.",
+     "text": "DOES THE WORK AS BEFORE, ONLY WHEN A TOKEN WAS LEFT."
+    },
+    "[\"storyboard\",\"cards\",4,\"warning\"]": {
+     "src": "Fails open: if Redis is down every request passes unlimited.",
+     "text": "FAILS OPEN: IF REDIS IS DOWN EVERY REQUEST PASSES UNLIMITED."
+    },
+    "[\"storyboard\",\"arrows\",1,\"label\"]": {
+     "src": "take a token",
+     "text": "TAKE A TOKEN"
+    },
+    "[\"storyboard\",\"arrows\",3,\"label\"]": {
+     "src": "bucket empty",
+     "text": "BUCKET EMPTY"
+    },
+    "[\"standards\",1,\"finding\"]": {
+     "src": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+     "text": "TAKETOKEN RETURNS THE RAW COUNTER AND THE MIDDLEWARE DERIVES TOKENS FROM IT; AN EXPLICIT { REMAINING, RETRYAFTER } RETURN WOULD READ BETTER, BUT THIS MATCHES THE THIN-HELPER STYLE OF SRC/LIB."
+    },
+    "[\"standards\",0,\"pattern\"]": {
+     "src": "config-first: all tunables live in src/config.ts",
+     "text": "CONFIG-FIRST: ALL TUNABLES LIVE IN SRC/CONFIG.TS"
+    },
+    "[\"tests\",\"fixed\",0]": {
+     "src": "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+     "text": "REFILL MATH: PARTIAL REFILL OVER ELAPSED TIME, CAPPED AT RATE_LIMIT_BURST"
+    },
+    "[\"tests\",\"fixed\",2]": {
+     "src": "Per-key isolation: one client cannot drain another client's bucket",
+     "text": "PER-KEY ISOLATION: ONE CLIENT CANNOT DRAIN ANOTHER CLIENT'S BUCKET"
+    },
+    "[\"tests\",\"fixed\",4]": {
+     "src": "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)",
+     "text": "RATE_LIMIT_RPM UNSET → MIDDLEWARE IS A NO-OP (ROLLOUT/ROLLBACK PATH)"
+    },
+    "[\"tests\",\"gaps\",1]": {
+     "src": "Fail-open when Redis is down — the decision exists in docs, not in a test",
+     "text": "FAIL-OPEN WHEN REDIS IS DOWN — THE DECISION EXISTS IN DOCS, NOT IN A TEST"
+    },
+    "[\"ops\",\"env\",0,\"note\"]": {
+     "src": "requests per minute per key; unset = limiter off",
+     "text": "REQUESTS PER MINUTE PER KEY; UNSET = LIMITER OFF"
+    },
+    "[\"ops\",\"deploy\",0]": {
+     "src": "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+     "text": "SHIPS DARK: DEPLOY FIRST, THEN SET RATE_LIMIT_RPM TO ENABLE — ROLLBACK IS DELETING THE VAR"
+    },
+    "[\"ops\",\"note\"]": {
+     "src": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape.",
+     "text": "NO MIGRATIONS — COUNTERS ARE EPHEMERAL REDIS KEYS WITH A TTL; NOTHING PERSISTENT CHANGES SHAPE."
+    },
+    "[\"blastRadius\",1,\"why\"]": {
+     "src": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit.",
+     "text": "THE PROXY ALREADY HAS A COARSE LIMIT_REQ ZONE; TWO LAYERS CAN DOUBLE-THROTTLE BURSTS NEAR THE LIMIT."
+    },
+    "[\"diagrams\",0,\"mermaid\",2]": {
+     "src": "Request to /api/*",
+     "text": "REQUEST TO /API/*"
+    },
+    "[\"diagrams\",0,\"mermaid\",7]": {
+     "src": "(before) straight to handler",
+     "text": "(BEFORE) STRAIGHT TO HANDLER"
+    },
+    "[\"diagrams\",0,\"mermaid\",13]": {
+     "src": "Tokens left<br/>in the bucket?",
+     "text": "TOKENS LEFT<br/>in the bucket?"
+    },
+    "[\"diagrams\",0,\"mermaid\",19]": {
+     "src": "no",
+     "text": "NO"
+    },
+    "[\"diagrams\",1,\"mermaid\",2]": {
+     "src": "Redis",
+     "text": "REDIS"
+    },
+    "[\"diagrams\",1,\"mermaid\",9]": {
+     "src": "routes /api/*",
+     "text": "ROUTES /API/*"
+    },
+    "[\"diagrams\",1,\"mermaid\",14]": {
+     "src": "take token",
+     "text": "TAKE TOKEN"
+    },
+    "[\"diagrams\",1,\"mermaid\",20]": {
+     "src": "429 via shared shape",
+     "text": "429 VIA SHARED SHAPE"
+    }
+   }
+  ],
+  "out": {
+   "meta": {
+    "project": "acme-api",
+    "lang": "en",
+    "ref": "main..feature/rate-limit",
+    "generatedAt": "2026-08-04",
+    "title": "PER-KEY API RATE LIMITING",
+    "stats": {
+     "filesChanged": 4,
+     "filesNew": 3,
+     "added": 354,
+     "deleted": 6,
+     "attentionFiles": 2
+    }
+   },
+   "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+   "story": [
+    {
+     "label": "GOAL",
+     "group": "docs",
+     "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+     "files": [
+      "docs/rate-limiting.md"
+     ]
+    },
+    {
+     "link": "A LIMITER NEEDS A DECISION POINT ON THE REQUEST PATH — THAT IS A MIDDLEWARE IN THIS CODEBASE"
+    },
+    {
+     "label": "Step 1 · middleware",
+     "group": "core",
+     "text": "NEW <code>rateLimit</code> MIDDLEWARE ON THE <code>/api/*</code> ROUTE GROUP: REFILLS THE BUCKET FROM ELAPSED TIME, TAKES A TOKEN, SETS <code>X-RateLimit-Remaining</code>. TWO OUTCOMES:",
+     "branches": [
+      [
+       "allowed",
+       "request passes through, remaining tokens reported in the response headers"
+      ],
+      [
+       "throttled",
+       "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+      ]
+     ],
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/routes/api.ts",
+      "src/middleware/errorHandler.ts"
+     ]
+    },
+    {
+     "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+    },
+    {
+     "label": "CONSEQUENCE · REDIS",
+     "group": "infra",
+     "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+     "files": [
+      "src/lib/redis.ts"
+     ]
+    },
+    {
+     "link": "LIMITS DIFFER PER ENVIRONMENT, SO THEY COME FROM CONFIG RATHER THAN CONSTANTS"
+    },
+    {
+     "label": "Consequence · config",
+     "group": "ops",
+     "text": "TWO NEW ENV VARS: <code>RATE_LIMIT_RPM</code> (REQUESTS PER MINUTE) AND <code>RATE_LIMIT_BURST</code>. UNSET RPM DISABLES THE LIMITER — DEVELOPMENT STAYS FRICTION-FREE, AND THE ROLLOUT IS A CONFIG CHANGE.",
+     "files": [
+      "src/config.ts"
+     ]
+    },
+    {
+     "link": "fixing the behavior"
+    },
+    {
+     "label": "CONFIRMATION",
+     "group": "test",
+     "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "id": "docs",
+     "name": "DECISION RECORD",
+     "role": "context",
+     "tag": "Context · read first",
+     "why": "FIXES THE SCOPE DECISIONS: TOKEN BUCKET OVER SLIDING WINDOW (CHEAPER, BURST-FRIENDLY), FAIL-OPEN WHEN REDIS IS DOWN (AVAILABILITY OVER STRICTNESS FOR A PUBLIC API), HEALTH CHECKS AND WEBHOOKS STAY OUTSIDE THE LIMITER.",
+     "files": [
+      "docs/rate-limiting.md"
+     ]
+    },
+    {
+     "id": "core",
+     "name": "Core: token bucket and the 429 path",
+     "role": "read",
+     "tag": "CAUSE · READ CAREFULLY",
+     "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/routes/api.ts",
+      "src/middleware/errorHandler.ts"
+     ]
+    },
+    {
+     "id": "infra",
+     "name": "REDIS: ATOMIC COUNTERS",
+     "role": "verify-pattern",
+     "tag": "One pattern · verify atomicity",
+     "why": "ONE NEW HELPER, ONE PATTERN TO VERIFY: THE INCR+EXPIRE PAIR MUST BE A SINGLE ATOMIC SCRIPT, AND EVERY KEY MUST CARRY A TTL — A KEYLESS EXPIRE OR A TWO-STEP COUNTER REINTRODUCES THE RACE THIS EXISTS TO CLOSE.",
+     "files": [
+      "src/lib/redis.ts"
+     ]
+    },
+    {
+     "id": "ops",
+     "name": "Config & rollout",
+     "role": "ops",
+     "tag": "OPS · DEPLOY CHECKLIST",
+     "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+     "files": [
+      "src/config.ts"
+     ]
+    },
+    {
+     "id": "test",
+     "name": "BEHAVIOR FIXED BY TESTS",
+     "role": "spec",
+     "tag": "Tests · collapsed",
+     "collapsed": true,
+     "why": "12 TESTS PIN THE REFILL MATH (INCLUDING BURST), BOTH MIDDLEWARE OUTCOMES, PER-KEY ISOLATION, THE 429 SHAPE WITH RETRY-AFTER, AND THE DISABLED-BY-DEFAULT BEHAVIOR.",
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    }
+   ],
+   "files": {
+    "docs/rate-limiting.md": {
+     "service": "docs",
+     "role": "new file — scope decisions",
+     "add": 84,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> SCOPE.",
+     "frag": [
+      [
+       "ctx",
+       "## Scope decisions"
+      ],
+      [
+       "ctx",
+       "- Token bucket, not sliding window: constant memory, allows bursts."
+      ],
+      [
+       "ctx",
+       "- Fail-open on Redis outage: availability over strictness."
+      ],
+      [
+       "ctx",
+       "- Health checks and webhooks are not throttled (outside /api/*)."
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "Scope: token bucket, fail-open, /api/* only"
+      ]
+     ]
+    },
+    "src/middleware/rateLimit.ts": {
+     "service": "backend",
+     "role": "NEW FILE — THE LIMITER",
+     "add": 96,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+     "frag": [
+      [
+       "add",
+       "const key = req.get('x-api-key') ?? req.ip;"
+      ],
+      [
+       "add",
+       "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+      ],
+      [
+       "add",
+       "if (tokens < 0) {"
+      ],
+      [
+       "add",
+       "  res.set('Retry-After', String(retryAfterSeconds));"
+      ],
+      [
+       "add",
+       "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+      ],
+      [
+       "add",
+       "}"
+      ],
+      [
+       "add",
+       "res.set('X-RateLimit-Remaining', String(tokens));"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "takeToken() → pass with headers | 429 Retry-After"
+      ]
+     ]
+    },
+    "src/routes/api.ts": {
+     "service": "backend",
+     "role": "wires the middleware",
+     "add": 9,
+     "del": 2,
+     "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> ROUTER GROUP, AFTER AUTH (SO THE KEY IS KNOWN) AND BEFORE HANDLERS. HEALTH AND WEBHOOK ROUTES LIVE OUTSIDE THE GROUP AND STAY UNTHROTTLED.",
+     "frag": [
+      [
+       "ctx",
+       "apiRouter.use(requireAuth);"
+      ],
+      [
+       "add",
+       "apiRouter.use(rateLimit(config.rateLimit));"
+      ],
+      [
+       "ctx",
+       "apiRouter.get('/projects', listProjects);"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "apiRouter.use(rateLimit(...)) after auth"
+      ]
+     ]
+    },
+    "src/middleware/errorHandler.ts": {
+     "service": "backend",
+     "role": "429 IN THE SHARED SHAPE",
+     "add": 14,
+     "del": 3,
+     "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+     "frag": [
+      [
+       "ctx",
+       "if (err instanceof ApiError) {"
+      ],
+      [
+       "add",
+       "  // Retry-After is already on the response when the limiter threw."
+      ],
+      [
+       "add",
+       "  return res.status(err.status).json({ code: err.code, message: err.message });"
+      ],
+      [
+       "ctx",
+       "}"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "429 renders the standard { code, message } body"
+      ]
+     ]
+    },
+    "src/lib/redis.ts": {
+     "service": "backend",
+     "role": "atomic take-token helper",
+     "add": 18,
+     "del": 0,
+     "why": "<b>What happened:</b> <code>takeToken</code> RUNS INCR AND EXPIRE AS ONE LUA SCRIPT — THE COUNTER AND ITS TTL CAN NEVER DIVERGE, AND CONCURRENT REQUESTS CANNOT LOSE INCREMENTS. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+     "frag": [
+      [
+       "add",
+       "const TAKE_TOKEN_LUA = `"
+      ],
+      [
+       "add",
+       "  local n = redis.call('INCR', KEYS[1])"
+      ],
+      [
+       "add",
+       "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+      ],
+      [
+       "add",
+       "  return n`;"
+      ],
+      [
+       "add",
+       "export const takeToken = (redis, key, cfg) =>"
+      ],
+      [
+       "add",
+       "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "INCR + EXPIRE as one Lua script (atomic)"
+      ]
+     ]
+    },
+    "src/config.ts": {
+     "service": "backend",
+     "role": "LIMITS FROM ENV",
+     "add": 12,
+     "del": 1,
+     "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+     "frag": [
+      [
+       "add",
+       "rateLimit: {"
+      ],
+      [
+       "add",
+       "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+      ],
+      [
+       "add",
+       "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+      ],
+      [
+       "add",
+       "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+      ],
+      [
+       "add",
+       "},"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "RATE_LIMIT_RPM unset → limiter off"
+      ]
+     ]
+    },
+    "test/rateLimit.test.ts": {
+     "service": "test",
+     "role": "new file — 12 tests",
+     "add": 121,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+     "frag": [
+      [
+       "ctx",
+       "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+      ],
+      [
+       "ctx",
+       "test('throttled request → 429, Retry-After, standard error body')"
+      ],
+      [
+       "ctx",
+       "test('keys are isolated: client A cannot exhaust client B')"
+      ],
+      [
+       "ctx",
+       "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "12 tests: refill math, both outcomes, isolation"
+      ]
+     ]
+    }
+   },
+   "edges": [
+    [
+     "src/routes/api.ts",
+     "src/middleware/rateLimit.ts",
+     "the /api/* group mounts the limiter after auth"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/lib/redis.ts",
+     "BUCKET STATE LIVES IN THE ATOMIC TAKE-TOKEN COUNTER"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/config.ts",
+     "rpm and burst come from config, not constants"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/middleware/errorHandler.ts",
+     "THE 429 RENDERS THROUGH THE SHARED ERROR SHAPE"
+    ],
+    [
+     "test/rateLimit.test.ts",
+     "src/middleware/rateLimit.ts",
+     "pins refill math and both outcomes"
+    ]
+   ],
+   "storyboard": {
+    "title": "HOW A REQUEST IS LIMITED NOW",
+    "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+    "cards": [
+     {
+      "id": "client",
+      "kind": "app",
+      "title": "API CLIENT",
+      "text": "Calls a public /api endpoint with its API key.",
+      "status": "same"
+     },
+     {
+      "id": "limiter",
+      "kind": "auth",
+      "title": "Rate limiter",
+      "text": "TAKES ONE TOKEN FROM THIS KEY'S BUCKET BEFORE THE REQUEST GOES ON.",
+      "status": "added",
+      "files": [
+       "src/middleware/rateLimit.ts"
+      ]
+     },
+     {
+      "id": "bucket",
+      "kind": "database",
+      "title": "TOKEN BUCKET",
+      "text": "Counts what each key has left in Redis, refilled every minute.",
+      "status": "added",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "handler",
+      "kind": "service",
+      "title": "The endpoint",
+      "text": "DOES THE WORK AS BEFORE, ONLY WHEN A TOKEN WAS LEFT.",
+      "status": "same",
+      "files": [
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "id": "reject",
+      "kind": "notification",
+      "title": "429 ANSWER",
+      "text": "Tells the client to slow down and when to retry.",
+      "status": "added",
+      "files": [
+       "src/middleware/errorHandler.ts"
+      ],
+      "warning": "FAILS OPEN: IF REDIS IS DOWN EVERY REQUEST PASSES UNLIMITED."
+     }
+    ],
+    "arrows": [
+     {
+      "from": "client",
+      "to": "limiter",
+      "label": "each request"
+     },
+     {
+      "from": "limiter",
+      "to": "bucket",
+      "label": "TAKE A TOKEN",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "handler",
+      "label": "token left",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "reject",
+      "label": "BUCKET EMPTY",
+      "status": "added"
+     }
+    ]
+   },
+   "diagrams": [
+    {
+     "kind": "flow-diff",
+     "title": "REQUEST PATH: BEFORE / AFTER",
+     "caption": "DASHED OUTLINE IS THE PATH THAT WENT AWAY. REQUESTS USED TO GO STRAIGHT TO THE HANDLER; NOW THE BUCKET DECIDES.",
+     "mermaid": "flowchart TD\n    A[\"REQUEST TO /API/*\"] --> B[\"Auth\"]\n    B --> D[\"(BEFORE) STRAIGHT TO HANDLER\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"TOKENS LEFT<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"NO\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "src/routes/api.ts"
+     ],
+     "mermaidSource": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")"
+    },
+    {
+     "kind": "components",
+     "title": "Where bucket state lives",
+     "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+     "mermaid": "flowchart LR\n    subgraph REDIS[\"REDIS\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"ROUTES /API/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"TAKE TOKEN\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 VIA SHARED SHAPE\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "src/config.ts",
+      "src/middleware/errorHandler.ts"
+     ],
+     "mermaidSource": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")"
+    }
+   ],
+   "standards": [
+    {
+     "severity": "warn",
+     "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+     "file": "src/middleware/rateLimit.ts",
+     "line": 41,
+     "pattern": "CONFIG-FIRST: ALL TUNABLES LIVE IN SRC/CONFIG.TS"
+    },
+    {
+     "severity": "info",
+     "finding": "TAKETOKEN RETURNS THE RAW COUNTER AND THE MIDDLEWARE DERIVES TOKENS FROM IT; AN EXPLICIT { REMAINING, RETRYAFTER } RETURN WOULD READ BETTER, BUT THIS MATCHES THE THIN-HELPER STYLE OF SRC/LIB.",
+     "file": "src/lib/redis.ts",
+     "line": 12
+    },
+    {
+     "severity": "ok",
+     "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+    }
+   ],
+   "tests": {
+    "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+    "fixed": [
+     "REFILL MATH: PARTIAL REFILL OVER ELAPSED TIME, CAPPED AT RATE_LIMIT_BURST",
+     "Throttled request → 429 with Retry-After and the standard { code, message } body",
+     "PER-KEY ISOLATION: ONE CLIENT CANNOT DRAIN ANOTHER CLIENT'S BUCKET",
+     "IP fallback is used when no API key header is present",
+     "RATE_LIMIT_RPM UNSET → MIDDLEWARE IS A NO-OP (ROLLOUT/ROLLBACK PATH)"
+    ],
+    "gaps": [
+     "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+     "FAIL-OPEN WHEN REDIS IS DOWN — THE DECISION EXISTS IN DOCS, NOT IN A TEST",
+     "Retry-After correctness across a window boundary (clock skew)"
+    ],
+    "files": [
+     "test/rateLimit.test.ts"
+    ]
+   },
+   "ops": {
+    "env": [
+     {
+      "name": "RATE_LIMIT_RPM",
+      "status": "added",
+      "note": "REQUESTS PER MINUTE PER KEY; UNSET = LIMITER OFF"
+     },
+     {
+      "name": "RATE_LIMIT_BURST",
+      "status": "added",
+      "note": "bucket size; defaults to 10"
+     }
+    ],
+    "migrations": [],
+    "deploy": [
+     "SHIPS DARK: DEPLOY FIRST, THEN SET RATE_LIMIT_RPM TO ENABLE — ROLLBACK IS DELETING THE VAR",
+     "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+    ],
+    "note": "NO MIGRATIONS — COUNTERS ARE EPHEMERAL REDIS KEYS WITH A TTL; NOTHING PERSISTENT CHANGES SHAPE."
+   },
+   "blastRadius": [
+    {
+     "path": "src/routes/webhooks.ts",
+     "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+    },
+    {
+     "path": "ops/nginx.conf",
+     "why": "THE PROXY ALREADY HAS A COARSE LIMIT_REQ ZONE; TWO LAYERS CAN DOUBLE-THROTTLE BURSTS NEAR THE LIMIT."
+    },
+    {
+     "path": "src/middleware/auth.ts",
+     "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+    }
+   ],
+   "manifest": [
+    [
+     "docs/rate-limiting.md",
+     84,
+     0,
+     "docs",
+     true
+    ],
+    [
+     "src/config.ts",
+     12,
+     1,
+     "ops"
+    ],
+    [
+     "src/lib/redis.ts",
+     18,
+     0,
+     "infra"
+    ],
+    [
+     "src/middleware/errorHandler.ts",
+     14,
+     3,
+     "core"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     96,
+     0,
+     "core",
+     true
+    ],
+    [
+     "src/routes/api.ts",
+     9,
+     2,
+     "core"
+    ],
+    [
+     "test/rateLimit.test.ts",
+     121,
+     0,
+     "test",
+     true
+    ]
+   ]
+  }
+ },
+ "untranslated": {
+  "args": [
+   {
+    "meta": {
+     "project": "acme-api",
+     "lang": "en",
+     "ref": "main..feature/rate-limit",
+     "generatedAt": "2026-08-04",
+     "title": "Per-key API rate limiting",
+     "stats": {
+      "filesChanged": 4,
+      "filesNew": 3,
+      "added": 354,
+      "deleted": 6,
+      "attentionFiles": 2
+     }
+    },
+    "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+    "story": [
+     {
+      "label": "Goal",
+      "group": "docs",
+      "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "link": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+     },
+     {
+      "label": "Step 1 · middleware",
+      "group": "core",
+      "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "branches": [
+       [
+        "allowed",
+        "request passes through, remaining tokens reported in the response headers"
+       ],
+       [
+        "throttled",
+        "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+       ]
+      ],
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+     },
+     {
+      "label": "Consequence · Redis",
+      "group": "infra",
+      "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "link": "limits differ per environment, so they come from config rather than constants"
+     },
+     {
+      "label": "Consequence · config",
+      "group": "ops",
+      "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "link": "fixing the behavior"
+     },
+     {
+      "label": "Confirmation",
+      "group": "test",
+      "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "groups": [
+     {
+      "id": "docs",
+      "name": "Decision record",
+      "role": "context",
+      "tag": "Context · read first",
+      "why": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "id": "core",
+      "name": "Core: token bucket and the 429 path",
+      "role": "read",
+      "tag": "Cause · read carefully",
+      "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "id": "infra",
+      "name": "Redis: atomic counters",
+      "role": "verify-pattern",
+      "tag": "One pattern · verify atomicity",
+      "why": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "ops",
+      "name": "Config & rollout",
+      "role": "ops",
+      "tag": "Ops · deploy checklist",
+      "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "id": "test",
+      "name": "Behavior fixed by tests",
+      "role": "spec",
+      "tag": "Tests · collapsed",
+      "collapsed": true,
+      "why": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "files": {
+     "docs/rate-limiting.md": {
+      "service": "docs",
+      "role": "new file — scope decisions",
+      "add": 84,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "frag": [
+       [
+        "ctx",
+        "## Scope decisions"
+       ],
+       [
+        "ctx",
+        "- Token bucket, not sliding window: constant memory, allows bursts."
+       ],
+       [
+        "ctx",
+        "- Fail-open on Redis outage: availability over strictness."
+       ],
+       [
+        "ctx",
+        "- Health checks and webhooks are not throttled (outside /api/*)."
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "Scope: token bucket, fail-open, /api/* only"
+       ]
+      ]
+     },
+     "src/middleware/rateLimit.ts": {
+      "service": "backend",
+      "role": "new file — the limiter",
+      "add": 96,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "frag": [
+       [
+        "add",
+        "const key = req.get('x-api-key') ?? req.ip;"
+       ],
+       [
+        "add",
+        "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+       ],
+       [
+        "add",
+        "if (tokens < 0) {"
+       ],
+       [
+        "add",
+        "  res.set('Retry-After', String(retryAfterSeconds));"
+       ],
+       [
+        "add",
+        "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+       ],
+       [
+        "add",
+        "}"
+       ],
+       [
+        "add",
+        "res.set('X-RateLimit-Remaining', String(tokens));"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "takeToken() → pass with headers | 429 Retry-After"
+       ]
+      ]
+     },
+     "src/routes/api.ts": {
+      "service": "backend",
+      "role": "wires the middleware",
+      "add": 9,
+      "del": 2,
+      "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "frag": [
+       [
+        "ctx",
+        "apiRouter.use(requireAuth);"
+       ],
+       [
+        "add",
+        "apiRouter.use(rateLimit(config.rateLimit));"
+       ],
+       [
+        "ctx",
+        "apiRouter.get('/projects', listProjects);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "apiRouter.use(rateLimit(...)) after auth"
+       ]
+      ]
+     },
+     "src/middleware/errorHandler.ts": {
+      "service": "backend",
+      "role": "429 in the shared shape",
+      "add": 14,
+      "del": 3,
+      "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "frag": [
+       [
+        "ctx",
+        "if (err instanceof ApiError) {"
+       ],
+       [
+        "add",
+        "  // Retry-After is already on the response when the limiter threw."
+       ],
+       [
+        "add",
+        "  return res.status(err.status).json({ code: err.code, message: err.message });"
+       ],
+       [
+        "ctx",
+        "}"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "429 renders the standard { code, message } body"
+       ]
+      ]
+     },
+     "src/lib/redis.ts": {
+      "service": "backend",
+      "role": "atomic take-token helper",
+      "add": 18,
+      "del": 0,
+      "why": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "frag": [
+       [
+        "add",
+        "const TAKE_TOKEN_LUA = `"
+       ],
+       [
+        "add",
+        "  local n = redis.call('INCR', KEYS[1])"
+       ],
+       [
+        "add",
+        "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+       ],
+       [
+        "add",
+        "  return n`;"
+       ],
+       [
+        "add",
+        "export const takeToken = (redis, key, cfg) =>"
+       ],
+       [
+        "add",
+        "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "INCR + EXPIRE as one Lua script (atomic)"
+       ]
+      ]
+     },
+     "src/config.ts": {
+      "service": "backend",
+      "role": "limits from env",
+      "add": 12,
+      "del": 1,
+      "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "frag": [
+       [
+        "add",
+        "rateLimit: {"
+       ],
+       [
+        "add",
+        "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+       ],
+       [
+        "add",
+        "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+       ],
+       [
+        "add",
+        "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+       ],
+       [
+        "add",
+        "},"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "RATE_LIMIT_RPM unset → limiter off"
+       ]
+      ]
+     },
+     "test/rateLimit.test.ts": {
+      "service": "test",
+      "role": "new file — 12 tests",
+      "add": 121,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "frag": [
+       [
+        "ctx",
+        "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+       ],
+       [
+        "ctx",
+        "test('throttled request → 429, Retry-After, standard error body')"
+       ],
+       [
+        "ctx",
+        "test('keys are isolated: client A cannot exhaust client B')"
+       ],
+       [
+        "ctx",
+        "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "12 tests: refill math, both outcomes, isolation"
+       ]
+      ]
+     }
+    },
+    "edges": [
+     [
+      "src/routes/api.ts",
+      "src/middleware/rateLimit.ts",
+      "the /api/* group mounts the limiter after auth"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "bucket state lives in the atomic take-token counter"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/config.ts",
+      "rpm and burst come from config, not constants"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "the 429 renders through the shared error shape"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      "src/middleware/rateLimit.ts",
+      "pins refill math and both outcomes"
+     ]
+    ],
+    "storyboard": {
+     "title": "How a request is limited now",
+     "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+     "cards": [
+      {
+       "id": "client",
+       "kind": "app",
+       "title": "API client",
+       "text": "Calls a public /api endpoint with its API key.",
+       "status": "same"
+      },
+      {
+       "id": "limiter",
+       "kind": "auth",
+       "title": "Rate limiter",
+       "text": "Takes one token from this key's bucket before the request goes on.",
+       "status": "added",
+       "files": [
+        "src/middleware/rateLimit.ts"
+       ]
+      },
+      {
+       "id": "bucket",
+       "kind": "database",
+       "title": "Token bucket",
+       "text": "Counts what each key has left in Redis, refilled every minute.",
+       "status": "added",
+       "files": [
+        "src/lib/redis.ts"
+       ]
+      },
+      {
+       "id": "handler",
+       "kind": "service",
+       "title": "The endpoint",
+       "text": "Does the work as before, only when a token was left.",
+       "status": "same",
+       "files": [
+        "src/routes/api.ts"
+       ]
+      },
+      {
+       "id": "reject",
+       "kind": "notification",
+       "title": "429 answer",
+       "text": "Tells the client to slow down and when to retry.",
+       "status": "added",
+       "files": [
+        "src/middleware/errorHandler.ts"
+       ],
+       "warning": "Fails open: if Redis is down every request passes unlimited."
+      }
+     ],
+     "arrows": [
+      {
+       "from": "client",
+       "to": "limiter",
+       "label": "each request"
+      },
+      {
+       "from": "limiter",
+       "to": "bucket",
+       "label": "take a token",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "handler",
+       "label": "token left",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "reject",
+       "label": "bucket empty",
+       "status": "added"
+      }
+     ]
+    },
+    "diagrams": [
+     {
+      "kind": "flow-diff",
+      "title": "Request path: before / after",
+      "caption": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "mermaid": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/middleware/errorHandler.ts",
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "kind": "components",
+      "title": "Where bucket state lives",
+      "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "mermaid": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/lib/redis.ts",
+       "src/config.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     }
+    ],
+    "standards": [
+     {
+      "severity": "warn",
+      "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "file": "src/middleware/rateLimit.ts",
+      "line": 41,
+      "pattern": "config-first: all tunables live in src/config.ts"
+     },
+     {
+      "severity": "info",
+      "finding": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "file": "src/lib/redis.ts",
+      "line": 12
+     },
+     {
+      "severity": "ok",
+      "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+     }
+    ],
+    "tests": {
+     "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+     "fixed": [
+      "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "Per-key isolation: one client cannot drain another client's bucket",
+      "IP fallback is used when no API key header is present",
+      "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+     ],
+     "gaps": [
+      "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "Retry-After correctness across a window boundary (clock skew)"
+     ],
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    },
+    "ops": {
+     "env": [
+      {
+       "name": "RATE_LIMIT_RPM",
+       "status": "added",
+       "note": "requests per minute per key; unset = limiter off"
+      },
+      {
+       "name": "RATE_LIMIT_BURST",
+       "status": "added",
+       "note": "bucket size; defaults to 10"
+      }
+     ],
+     "migrations": [],
+     "deploy": [
+      "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+     ],
+     "note": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+    },
+    "blastRadius": [
+     {
+      "path": "src/routes/webhooks.ts",
+      "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+     },
+     {
+      "path": "ops/nginx.conf",
+      "why": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+     },
+     {
+      "path": "src/middleware/auth.ts",
+      "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+     }
+    ],
+    "manifest": [
+     [
+      "docs/rate-limiting.md",
+      84,
+      0,
+      "docs",
+      true
+     ],
+     [
+      "src/config.ts",
+      12,
+      1,
+      "ops"
+     ],
+     [
+      "src/lib/redis.ts",
+      18,
+      0,
+      "infra"
+     ],
+     [
+      "src/middleware/errorHandler.ts",
+      14,
+      3,
+      "core"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      96,
+      0,
+      "core",
+      true
+     ],
+     [
+      "src/routes/api.ts",
+      9,
+      2,
+      "core"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      121,
+      0,
+      "test",
+      true
+     ]
+    ]
+   },
+   {
+    "[\"meta\",\"title\"]": {
+     "src": "Per-key API rate limiting",
+     "text": "PER-KEY API RATE LIMITING"
+    },
+    "[\"story\",0,\"label\"]": {
+     "src": "Goal",
+     "text": "GOAL"
+    },
+    "[\"story\",4,\"label\"]": {
+     "src": "Consequence · Redis",
+     "text": "CONSEQUENCE · REDIS"
+    },
+    "[\"story\",8,\"label\"]": {
+     "src": "Confirmation",
+     "text": "CONFIRMATION"
+    },
+    "[\"story\",2,\"text\"]": {
+     "src": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+     "text": "NEW <code>rateLimit</code> MIDDLEWARE ON THE <code>/api/*</code> ROUTE GROUP: REFILLS THE BUCKET FROM ELAPSED TIME, TAKES A TOKEN, SETS <code>X-RateLimit-Remaining</code>. TWO OUTCOMES:"
+    },
+    "[\"story\",6,\"text\"]": {
+     "src": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+     "text": "TWO NEW ENV VARS: <code>RATE_LIMIT_RPM</code> (REQUESTS PER MINUTE) AND <code>RATE_LIMIT_BURST</code>. UNSET RPM DISABLES THE LIMITER — DEVELOPMENT STAYS FRICTION-FREE, AND THE ROLLOUT IS A CONFIG CHANGE."
+    },
+    "[\"story\",1,\"link\"]": {
+     "src": "a limiter needs a decision point on the request path — that is a middleware in this codebase",
+     "text": "A LIMITER NEEDS A DECISION POINT ON THE REQUEST PATH — THAT IS A MIDDLEWARE IN THIS CODEBASE"
+    },
+    "[\"story\",5,\"link\"]": {
+     "src": "limits differ per environment, so they come from config rather than constants",
+     "text": "LIMITS DIFFER PER ENVIRONMENT, SO THEY COME FROM CONFIG RATHER THAN CONSTANTS"
+    },
+    "[\"groups\",0,\"name\"]": {
+     "src": "Decision record",
+     "text": "DECISION RECORD"
+    },
+    "[\"groups\",2,\"name\"]": {
+     "src": "Redis: atomic counters",
+     "text": "REDIS: ATOMIC COUNTERS"
+    },
+    "[\"groups\",4,\"name\"]": {
+     "src": "Behavior fixed by tests",
+     "text": "BEHAVIOR FIXED BY TESTS"
+    },
+    "[\"groups\",1,\"tag\"]": {
+     "src": "Cause · read carefully",
+     "text": "CAUSE · READ CAREFULLY"
+    },
+    "[\"groups\",3,\"tag\"]": {
+     "src": "Ops · deploy checklist",
+     "text": "OPS · DEPLOY CHECKLIST"
+    },
+    "[\"groups\",0,\"why\"]": {
+     "src": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+     "text": "FIXES THE SCOPE DECISIONS: TOKEN BUCKET OVER SLIDING WINDOW (CHEAPER, BURST-FRIENDLY), FAIL-OPEN WHEN REDIS IS DOWN (AVAILABILITY OVER STRICTNESS FOR A PUBLIC API), HEALTH CHECKS AND WEBHOOKS STAY OUTSIDE THE LIMITER."
+    },
+    "[\"groups\",2,\"why\"]": {
+     "src": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+     "text": "ONE NEW HELPER, ONE PATTERN TO VERIFY: THE INCR+EXPIRE PAIR MUST BE A SINGLE ATOMIC SCRIPT, AND EVERY KEY MUST CARRY A TTL — A KEYLESS EXPIRE OR A TWO-STEP COUNTER REINTRODUCES THE RACE THIS EXISTS TO CLOSE."
+    },
+    "[\"groups\",4,\"why\"]": {
+     "src": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+     "text": "12 TESTS PIN THE REFILL MATH (INCLUDING BURST), BOTH MIDDLEWARE OUTCOMES, PER-KEY ISOLATION, THE 429 SHAPE WITH RETRY-AFTER, AND THE DISABLED-BY-DEFAULT BEHAVIOR."
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"role\"]": {
+     "src": "new file — the limiter",
+     "text": "NEW FILE — THE LIMITER"
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"role\"]": {
+     "src": "429 in the shared shape",
+     "text": "429 IN THE SHARED SHAPE"
+    },
+    "[\"files\",\"src/config.ts\",\"role\"]": {
+     "src": "limits from env",
+     "text": "LIMITS FROM ENV"
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"why\"]": {
+     "src": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+     "text": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> SCOPE."
+    },
+    "[\"files\",\"src/routes/api.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+     "text": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> ROUTER GROUP, AFTER AUTH (SO THE KEY IS KNOWN) AND BEFORE HANDLERS. HEALTH AND WEBHOOK ROUTES LIVE OUTSIDE THE GROUP AND STAY UNTHROTTLED."
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+     "text": "<b>What happened:</b> <code>takeToken</code> RUNS INCR AND EXPIRE AS ONE LUA SCRIPT — THE COUNTER AND ITS TTL CAN NEVER DIVERGE, AND CONCURRENT REQUESTS CANNOT LOSE INCREMENTS. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race."
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"why\"]": {
+     "src": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+     "text": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset."
+    },
+    "[\"edges\",1,2]": {
+     "src": "bucket state lives in the atomic take-token counter",
+     "text": "BUCKET STATE LIVES IN THE ATOMIC TAKE-TOKEN COUNTER"
+    },
+    "[\"edges\",3,2]": {
+     "src": "the 429 renders through the shared error shape",
+     "text": "THE 429 RENDERS THROUGH THE SHARED ERROR SHAPE"
+    },
+    "[\"diagrams\",0,\"title\"]": {
+     "src": "Request path: before / after",
+     "text": "REQUEST PATH: BEFORE / AFTER"
+    },
+    "[\"diagrams\",0,\"caption\"]": {
+     "src": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+     "text": "DASHED OUTLINE IS THE PATH THAT WENT AWAY. REQUESTS USED TO GO STRAIGHT TO THE HANDLER; NOW THE BUCKET DECIDES."
+    },
+    "[\"storyboard\",\"title\"]": {
+     "src": "How a request is limited now",
+     "text": "HOW A REQUEST IS LIMITED NOW"
+    },
+    "[\"storyboard\",\"cards\",0,\"title\"]": {
+     "src": "API client",
+     "text": "API CLIENT"
+    },
+    "[\"storyboard\",\"cards\",2,\"title\"]": {
+     "src": "Token bucket",
+     "text": "TOKEN BUCKET"
+    },
+    "[\"storyboard\",\"cards\",4,\"title\"]": {
+     "src": "429 answer",
+     "text": "429 ANSWER"
+    },
+    "[\"storyboard\",\"cards\",1,\"text\"]": {
+     "src": "Takes one token from this key's bucket before the request goes on.",
+     "text": "TAKES ONE TOKEN FROM THIS KEY'S BUCKET BEFORE THE REQUEST GOES ON."
+    },
+    "[\"storyboard\",\"cards\",3,\"text\"]": {
+     "src": "Does the work as before, only when a token was left.",
+     "text": "DOES THE WORK AS BEFORE, ONLY WHEN A TOKEN WAS LEFT."
+    },
+    "[\"storyboard\",\"cards\",4,\"warning\"]": {
+     "src": "Fails open: if Redis is down every request passes unlimited.",
+     "text": "FAILS OPEN: IF REDIS IS DOWN EVERY REQUEST PASSES UNLIMITED."
+    },
+    "[\"storyboard\",\"arrows\",1,\"label\"]": {
+     "src": "take a token",
+     "text": "TAKE A TOKEN"
+    },
+    "[\"storyboard\",\"arrows\",3,\"label\"]": {
+     "src": "bucket empty",
+     "text": "BUCKET EMPTY"
+    },
+    "[\"standards\",1,\"finding\"]": {
+     "src": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+     "text": "TAKETOKEN RETURNS THE RAW COUNTER AND THE MIDDLEWARE DERIVES TOKENS FROM IT; AN EXPLICIT { REMAINING, RETRYAFTER } RETURN WOULD READ BETTER, BUT THIS MATCHES THE THIN-HELPER STYLE OF SRC/LIB."
+    },
+    "[\"standards\",0,\"pattern\"]": {
+     "src": "config-first: all tunables live in src/config.ts",
+     "text": "CONFIG-FIRST: ALL TUNABLES LIVE IN SRC/CONFIG.TS"
+    },
+    "[\"tests\",\"fixed\",0]": {
+     "src": "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+     "text": "REFILL MATH: PARTIAL REFILL OVER ELAPSED TIME, CAPPED AT RATE_LIMIT_BURST"
+    },
+    "[\"tests\",\"fixed\",2]": {
+     "src": "Per-key isolation: one client cannot drain another client's bucket",
+     "text": "PER-KEY ISOLATION: ONE CLIENT CANNOT DRAIN ANOTHER CLIENT'S BUCKET"
+    },
+    "[\"tests\",\"fixed\",4]": {
+     "src": "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)",
+     "text": "RATE_LIMIT_RPM UNSET → MIDDLEWARE IS A NO-OP (ROLLOUT/ROLLBACK PATH)"
+    },
+    "[\"tests\",\"gaps\",1]": {
+     "src": "Fail-open when Redis is down — the decision exists in docs, not in a test",
+     "text": "FAIL-OPEN WHEN REDIS IS DOWN — THE DECISION EXISTS IN DOCS, NOT IN A TEST"
+    },
+    "[\"ops\",\"env\",0,\"note\"]": {
+     "src": "requests per minute per key; unset = limiter off",
+     "text": "REQUESTS PER MINUTE PER KEY; UNSET = LIMITER OFF"
+    },
+    "[\"ops\",\"deploy\",0]": {
+     "src": "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+     "text": "SHIPS DARK: DEPLOY FIRST, THEN SET RATE_LIMIT_RPM TO ENABLE — ROLLBACK IS DELETING THE VAR"
+    },
+    "[\"ops\",\"note\"]": {
+     "src": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape.",
+     "text": "NO MIGRATIONS — COUNTERS ARE EPHEMERAL REDIS KEYS WITH A TTL; NOTHING PERSISTENT CHANGES SHAPE."
+    },
+    "[\"blastRadius\",1,\"why\"]": {
+     "src": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit.",
+     "text": "THE PROXY ALREADY HAS A COARSE LIMIT_REQ ZONE; TWO LAYERS CAN DOUBLE-THROTTLE BURSTS NEAR THE LIMIT."
+    },
+    "[\"diagrams\",0,\"mermaid\",2]": {
+     "src": "Request to /api/*",
+     "text": "REQUEST TO /API/*"
+    },
+    "[\"diagrams\",0,\"mermaid\",7]": {
+     "src": "(before) straight to handler",
+     "text": "(BEFORE) STRAIGHT TO HANDLER"
+    },
+    "[\"diagrams\",0,\"mermaid\",13]": {
+     "src": "Tokens left<br/>in the bucket?",
+     "text": "TOKENS LEFT<br/>in the bucket?"
+    },
+    "[\"diagrams\",0,\"mermaid\",19]": {
+     "src": "no",
+     "text": "NO"
+    },
+    "[\"diagrams\",1,\"mermaid\",2]": {
+     "src": "Redis",
+     "text": "REDIS"
+    },
+    "[\"diagrams\",1,\"mermaid\",9]": {
+     "src": "routes /api/*",
+     "text": "ROUTES /API/*"
+    },
+    "[\"diagrams\",1,\"mermaid\",14]": {
+     "src": "take token",
+     "text": "TAKE TOKEN"
+    },
+    "[\"diagrams\",1,\"mermaid\",20]": {
+     "src": "429 via shared shape",
+     "text": "429 VIA SHARED SHAPE"
+    }
+   }
+  ],
+  "out": [
+   {
+    "id": "[\"intent\"]",
+    "text": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget."
+   },
+   {
+    "id": "[\"story\",2,\"label\"]",
+    "text": "Step 1 · middleware"
+   },
+   {
+    "id": "[\"story\",6,\"label\"]",
+    "text": "Consequence · config"
+   },
+   {
+    "id": "[\"story\",0,\"text\"]",
+    "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development."
+   },
+   {
+    "id": "[\"story\",4,\"text\"]",
+    "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up."
+   },
+   {
+    "id": "[\"story\",8,\"text\"]",
+    "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset."
+   },
+   {
+    "id": "[\"story\",3,\"link\"]",
+    "text": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+   },
+   {
+    "id": "[\"story\",7,\"link\"]",
+    "text": "fixing the behavior"
+   },
+   {
+    "id": "[\"groups\",1,\"name\"]",
+    "text": "Core: token bucket and the 429 path"
+   },
+   {
+    "id": "[\"groups\",3,\"name\"]",
+    "text": "Config & rollout"
+   },
+   {
+    "id": "[\"groups\",0,\"tag\"]",
+    "text": "Context · read first"
+   },
+   {
+    "id": "[\"groups\",2,\"tag\"]",
+    "text": "One pattern · verify atomicity"
+   },
+   {
+    "id": "[\"groups\",4,\"tag\"]",
+    "text": "Tests · collapsed"
+   },
+   {
+    "id": "[\"groups\",1,\"why\"]",
+    "text": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own."
+   },
+   {
+    "id": "[\"groups\",3,\"why\"]",
+    "text": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var."
+   },
+   {
+    "id": "[\"files\",\"docs/rate-limiting.md\",\"role\"]",
+    "text": "new file — scope decisions"
+   },
+   {
+    "id": "[\"files\",\"src/routes/api.ts\",\"role\"]",
+    "text": "wires the middleware"
+   },
+   {
+    "id": "[\"files\",\"src/lib/redis.ts\",\"role\"]",
+    "text": "atomic take-token helper"
+   },
+   {
+    "id": "[\"files\",\"test/rateLimit.test.ts\",\"role\"]",
+    "text": "new file — 12 tests"
+   },
+   {
+    "id": "[\"files\",\"src/middleware/rateLimit.ts\",\"why\"]",
+    "text": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response."
+   },
+   {
+    "id": "[\"files\",\"src/middleware/errorHandler.ts\",\"why\"]",
+    "text": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere."
+   },
+   {
+    "id": "[\"files\",\"src/config.ts\",\"why\"]",
+    "text": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path."
+   },
+   {
+    "id": "[\"edges\",0,2]",
+    "text": "the /api/* group mounts the limiter after auth"
+   },
+   {
+    "id": "[\"edges\",2,2]",
+    "text": "rpm and burst come from config, not constants"
+   },
+   {
+    "id": "[\"edges\",4,2]",
+    "text": "pins refill math and both outcomes"
+   },
+   {
+    "id": "[\"diagrams\",1,\"title\"]",
+    "text": "Where bucket state lives"
+   },
+   {
+    "id": "[\"diagrams\",1,\"caption\"]",
+    "text": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new)."
+   },
+   {
+    "id": "[\"storyboard\",\"caption\"]",
+    "text": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",1,\"title\"]",
+    "text": "Rate limiter"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",3,\"title\"]",
+    "text": "The endpoint"
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",0,\"text\"]",
+    "text": "Calls a public /api endpoint with its API key."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",2,\"text\"]",
+    "text": "Counts what each key has left in Redis, refilled every minute."
+   },
+   {
+    "id": "[\"storyboard\",\"cards\",4,\"text\"]",
+    "text": "Tells the client to slow down and when to retry."
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",0,\"label\"]",
+    "text": "each request"
+   },
+   {
+    "id": "[\"storyboard\",\"arrows\",2,\"label\"]",
+    "text": "token left"
+   },
+   {
+    "id": "[\"standards\",0,\"finding\"]",
+    "text": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it."
+   },
+   {
+    "id": "[\"standards\",2,\"finding\"]",
+    "text": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+   },
+   {
+    "id": "[\"tests\",\"summary\"]",
+    "text": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path."
+   },
+   {
+    "id": "[\"tests\",\"fixed\",1]",
+    "text": "Throttled request → 429 with Retry-After and the standard { code, message } body"
+   },
+   {
+    "id": "[\"tests\",\"fixed\",3]",
+    "text": "IP fallback is used when no API key header is present"
+   },
+   {
+    "id": "[\"tests\",\"gaps\",0]",
+    "text": "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)"
+   },
+   {
+    "id": "[\"tests\",\"gaps\",2]",
+    "text": "Retry-After correctness across a window boundary (clock skew)"
+   },
+   {
+    "id": "[\"ops\",\"env\",1,\"note\"]",
+    "text": "bucket size; defaults to 10"
+   },
+   {
+    "id": "[\"ops\",\"deploy\",1]",
+    "text": "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+   },
+   {
+    "id": "[\"blastRadius\",0,\"why\"]",
+    "text": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+   },
+   {
+    "id": "[\"blastRadius\",2,\"why\"]",
+    "text": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",4]",
+    "text": "Auth"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",10]",
+    "text": "Handler"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",16]",
+    "text": "yes"
+   },
+   {
+    "id": "[\"diagrams\",0,\"mermaid\",21]",
+    "text": "429 Too Many Requests<br/>Retry-After + standard error body"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",5]",
+    "text": "rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",11]",
+    "text": "rateLimit middleware"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",17]",
+    "text": "config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off"
+   },
+   {
+    "id": "[\"diagrams\",1,\"mermaid\",22]",
+    "text": "errorHandler"
+   }
+  ]
+ },
+ "normalizeMap": {
+  "args": [
+   {
+    "meta": {
+     "project": "acme-api",
+     "lang": "en",
+     "ref": "main..feature/rate-limit",
+     "generatedAt": "2026-08-04",
+     "title": "Per-key API rate limiting",
+     "stats": {
+      "filesChanged": 4,
+      "filesNew": 3,
+      "added": 354,
+      "deleted": 6,
+      "attentionFiles": 2
+     }
+    },
+    "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+    "story": [
+     {
+      "label": "Goal",
+      "group": "docs",
+      "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "link": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+     },
+     {
+      "label": "Step 1 · middleware",
+      "group": "core",
+      "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "branches": [
+       [
+        "allowed",
+        "request passes through, remaining tokens reported in the response headers"
+       ],
+       [
+        "throttled",
+        "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+       ]
+      ],
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+     },
+     {
+      "label": "Consequence · Redis",
+      "group": "infra",
+      "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "link": "limits differ per environment, so they come from config rather than constants"
+     },
+     {
+      "label": "Consequence · config",
+      "group": "ops",
+      "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "link": "fixing the behavior"
+     },
+     {
+      "label": "Confirmation",
+      "group": "test",
+      "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "groups": [
+     {
+      "id": "docs",
+      "name": "Decision record",
+      "role": "context",
+      "tag": "Context · read first",
+      "why": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "files": [
+       "docs/rate-limiting.md"
+      ]
+     },
+     {
+      "id": "core",
+      "name": "Core: token bucket and the 429 path",
+      "role": "read",
+      "tag": "Cause · read carefully",
+      "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/routes/api.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     },
+     {
+      "id": "infra",
+      "name": "Redis: atomic counters",
+      "role": "verify-pattern",
+      "tag": "One pattern · verify atomicity",
+      "why": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "ops",
+      "name": "Config & rollout",
+      "role": "ops",
+      "tag": "Ops · deploy checklist",
+      "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "files": [
+       "src/config.ts"
+      ]
+     },
+     {
+      "id": "test",
+      "name": "Behavior fixed by tests",
+      "role": "spec",
+      "tag": "Tests · collapsed",
+      "collapsed": true,
+      "why": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "files": [
+       "test/rateLimit.test.ts"
+      ]
+     }
+    ],
+    "files": {
+     "docs/rate-limiting.md": {
+      "service": "docs",
+      "role": "new file — scope decisions",
+      "add": 84,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "frag": [
+       [
+        "ctx",
+        "## Scope decisions"
+       ],
+       [
+        "ctx",
+        "- Token bucket, not sliding window: constant memory, allows bursts."
+       ],
+       [
+        "ctx",
+        "- Fail-open on Redis outage: availability over strictness."
+       ],
+       [
+        "ctx",
+        "- Health checks and webhooks are not throttled (outside /api/*)."
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "Scope: token bucket, fail-open, /api/* only"
+       ]
+      ]
+     },
+     "src/middleware/rateLimit.ts": {
+      "service": "backend",
+      "role": "new file — the limiter",
+      "add": 96,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "frag": [
+       [
+        "add",
+        "const key = req.get('x-api-key') ?? req.ip;"
+       ],
+       [
+        "add",
+        "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+       ],
+       [
+        "add",
+        "if (tokens < 0) {"
+       ],
+       [
+        "add",
+        "  res.set('Retry-After', String(retryAfterSeconds));"
+       ],
+       [
+        "add",
+        "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+       ],
+       [
+        "add",
+        "}"
+       ],
+       [
+        "add",
+        "res.set('X-RateLimit-Remaining', String(tokens));"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "takeToken() → pass with headers | 429 Retry-After"
+       ]
+      ]
+     },
+     "src/routes/api.ts": {
+      "service": "backend",
+      "role": "wires the middleware",
+      "add": 9,
+      "del": 2,
+      "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "frag": [
+       [
+        "ctx",
+        "apiRouter.use(requireAuth);"
+       ],
+       [
+        "add",
+        "apiRouter.use(rateLimit(config.rateLimit));"
+       ],
+       [
+        "ctx",
+        "apiRouter.get('/projects', listProjects);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "apiRouter.use(rateLimit(...)) after auth"
+       ]
+      ]
+     },
+     "src/middleware/errorHandler.ts": {
+      "service": "backend",
+      "role": "429 in the shared shape",
+      "add": 14,
+      "del": 3,
+      "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "frag": [
+       [
+        "ctx",
+        "if (err instanceof ApiError) {"
+       ],
+       [
+        "add",
+        "  // Retry-After is already on the response when the limiter threw."
+       ],
+       [
+        "add",
+        "  return res.status(err.status).json({ code: err.code, message: err.message });"
+       ],
+       [
+        "ctx",
+        "}"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "429 renders the standard { code, message } body"
+       ]
+      ]
+     },
+     "src/lib/redis.ts": {
+      "service": "backend",
+      "role": "atomic take-token helper",
+      "add": 18,
+      "del": 0,
+      "why": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "frag": [
+       [
+        "add",
+        "const TAKE_TOKEN_LUA = `"
+       ],
+       [
+        "add",
+        "  local n = redis.call('INCR', KEYS[1])"
+       ],
+       [
+        "add",
+        "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+       ],
+       [
+        "add",
+        "  return n`;"
+       ],
+       [
+        "add",
+        "export const takeToken = (redis, key, cfg) =>"
+       ],
+       [
+        "add",
+        "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "INCR + EXPIRE as one Lua script (atomic)"
+       ]
+      ]
+     },
+     "src/config.ts": {
+      "service": "backend",
+      "role": "limits from env",
+      "add": 12,
+      "del": 1,
+      "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "frag": [
+       [
+        "add",
+        "rateLimit: {"
+       ],
+       [
+        "add",
+        "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+       ],
+       [
+        "add",
+        "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+       ],
+       [
+        "add",
+        "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+       ],
+       [
+        "add",
+        "},"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "RATE_LIMIT_RPM unset → limiter off"
+       ]
+      ]
+     },
+     "test/rateLimit.test.ts": {
+      "service": "test",
+      "role": "new file — 12 tests",
+      "add": 121,
+      "del": 0,
+      "isNew": true,
+      "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "frag": [
+       [
+        "ctx",
+        "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+       ],
+       [
+        "ctx",
+        "test('throttled request → 429, Retry-After, standard error body')"
+       ],
+       [
+        "ctx",
+        "test('keys are isolated: client A cannot exhaust client B')"
+       ],
+       [
+        "ctx",
+        "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+       ]
+      ],
+      "preview": [
+       [
+        "add",
+        "12 tests: refill math, both outcomes, isolation"
+       ]
+      ]
+     }
+    },
+    "edges": [
+     [
+      "src/routes/api.ts",
+      "src/middleware/rateLimit.ts",
+      "the /api/* group mounts the limiter after auth"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "bucket state lives in the atomic take-token counter"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/config.ts",
+      "rpm and burst come from config, not constants"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "the 429 renders through the shared error shape"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      "src/middleware/rateLimit.ts",
+      "pins refill math and both outcomes"
+     ]
+    ],
+    "storyboard": {
+     "title": "How a request is limited now",
+     "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+     "cards": [
+      {
+       "id": "client",
+       "kind": "app",
+       "title": "API client",
+       "text": "Calls a public /api endpoint with its API key.",
+       "status": "same"
+      },
+      {
+       "id": "limiter",
+       "kind": "auth",
+       "title": "Rate limiter",
+       "text": "Takes one token from this key's bucket before the request goes on.",
+       "status": "added",
+       "files": [
+        "src/middleware/rateLimit.ts"
+       ]
+      },
+      {
+       "id": "bucket",
+       "kind": "database",
+       "title": "Token bucket",
+       "text": "Counts what each key has left in Redis, refilled every minute.",
+       "status": "added",
+       "files": [
+        "src/lib/redis.ts"
+       ]
+      },
+      {
+       "id": "handler",
+       "kind": "service",
+       "title": "The endpoint",
+       "text": "Does the work as before, only when a token was left.",
+       "status": "same",
+       "files": [
+        "src/routes/api.ts"
+       ]
+      },
+      {
+       "id": "reject",
+       "kind": "notification",
+       "title": "429 answer",
+       "text": "Tells the client to slow down and when to retry.",
+       "status": "added",
+       "files": [
+        "src/middleware/errorHandler.ts"
+       ],
+       "warning": "Fails open: if Redis is down every request passes unlimited."
+      }
+     ],
+     "arrows": [
+      {
+       "from": "client",
+       "to": "limiter",
+       "label": "each request"
+      },
+      {
+       "from": "limiter",
+       "to": "bucket",
+       "label": "take a token",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "handler",
+       "label": "token left",
+       "status": "added"
+      },
+      {
+       "from": "limiter",
+       "to": "reject",
+       "label": "bucket empty",
+       "status": "added"
+      }
+     ]
+    },
+    "diagrams": [
+     {
+      "kind": "flow-diff",
+      "title": "Request path: before / after",
+      "caption": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "mermaid": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/middleware/errorHandler.ts",
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "kind": "components",
+      "title": "Where bucket state lives",
+      "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "mermaid": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+      "files": [
+       "src/middleware/rateLimit.ts",
+       "src/lib/redis.ts",
+       "src/config.ts",
+       "src/middleware/errorHandler.ts"
+      ]
+     }
+    ],
+    "standards": [
+     {
+      "severity": "warn",
+      "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "file": "src/middleware/rateLimit.ts",
+      "line": 41,
+      "pattern": "config-first: all tunables live in src/config.ts"
+     },
+     {
+      "severity": "info",
+      "finding": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "file": "src/lib/redis.ts",
+      "line": 12
+     },
+     {
+      "severity": "ok",
+      "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+     }
+    ],
+    "tests": {
+     "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+     "fixed": [
+      "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "Per-key isolation: one client cannot drain another client's bucket",
+      "IP fallback is used when no API key header is present",
+      "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+     ],
+     "gaps": [
+      "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "Retry-After correctness across a window boundary (clock skew)"
+     ],
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    },
+    "ops": {
+     "env": [
+      {
+       "name": "RATE_LIMIT_RPM",
+       "status": "added",
+       "note": "requests per minute per key; unset = limiter off"
+      },
+      {
+       "name": "RATE_LIMIT_BURST",
+       "status": "added",
+       "note": "bucket size; defaults to 10"
+      }
+     ],
+     "migrations": [],
+     "deploy": [
+      "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+     ],
+     "note": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+    },
+    "blastRadius": [
+     {
+      "path": "src/routes/webhooks.ts",
+      "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+     },
+     {
+      "path": "ops/nginx.conf",
+      "why": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+     },
+     {
+      "path": "src/middleware/auth.ts",
+      "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+     }
+    ],
+    "manifest": [
+     [
+      "docs/rate-limiting.md",
+      84,
+      0,
+      "docs",
+      true
+     ],
+     [
+      "src/config.ts",
+      12,
+      1,
+      "ops"
+     ],
+     [
+      "src/lib/redis.ts",
+      18,
+      0,
+      "infra"
+     ],
+     [
+      "src/middleware/errorHandler.ts",
+      14,
+      3,
+      "core"
+     ],
+     [
+      "src/middleware/rateLimit.ts",
+      96,
+      0,
+      "core",
+      true
+     ],
+     [
+      "src/routes/api.ts",
+      9,
+      2,
+      "core"
+     ],
+     [
+      "test/rateLimit.test.ts",
+      121,
+      0,
+      "test",
+      true
+     ]
+    ]
+   }
+  ],
+  "out": {
+   "meta": {
+    "project": "acme-api",
+    "lang": "en",
+    "ref": "main..feature/rate-limit",
+    "generatedAt": "2026-08-04",
+    "title": "Per-key API rate limiting",
+    "stats": {
+     "filesChanged": 4,
+     "filesNew": 3,
+     "added": 354,
+     "deleted": 6,
+     "attentionFiles": 2
+    }
+   },
+   "intent": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+   "story": [
+    {
+     "label": "Goal",
+     "group": "docs",
+     "text": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+     "files": [
+      "docs/rate-limiting.md"
+     ]
+    },
+    {
+     "link": "a limiter needs a decision point on the request path — that is a middleware in this codebase"
+    },
+    {
+     "label": "Step 1 · middleware",
+     "group": "core",
+     "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+     "branches": [
+      [
+       "allowed",
+       "request passes through, remaining tokens reported in the response headers"
+      ],
+      [
+       "throttled",
+       "429 with Retry-After; the body follows the project-wide error shape from errorHandler"
+      ]
+     ],
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/routes/api.ts",
+      "src/middleware/errorHandler.ts"
+     ]
+    },
+    {
+     "link": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load"
+    },
+    {
+     "label": "Consequence · Redis",
+     "group": "infra",
+     "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+     "files": [
+      "src/lib/redis.ts"
+     ]
+    },
+    {
+     "link": "limits differ per environment, so they come from config rather than constants"
+    },
+    {
+     "label": "Consequence · config",
+     "group": "ops",
+     "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+     "files": [
+      "src/config.ts"
+     ]
+    },
+    {
+     "link": "fixing the behavior"
+    },
+    {
+     "label": "Confirmation",
+     "group": "test",
+     "text": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    }
+   ],
+   "groups": [
+    {
+     "id": "docs",
+     "name": "Decision record",
+     "role": "context",
+     "tag": "Context · read first",
+     "why": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+     "files": [
+      "docs/rate-limiting.md"
+     ]
+    },
+    {
+     "id": "core",
+     "name": "Core: token bucket and the 429 path",
+     "role": "read",
+     "tag": "Cause · read carefully",
+     "why": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/routes/api.ts",
+      "src/middleware/errorHandler.ts"
+     ]
+    },
+    {
+     "id": "infra",
+     "name": "Redis: atomic counters",
+     "role": "verify-pattern",
+     "tag": "One pattern · verify atomicity",
+     "why": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+     "files": [
+      "src/lib/redis.ts"
+     ]
+    },
+    {
+     "id": "ops",
+     "name": "Config & rollout",
+     "role": "ops",
+     "tag": "Ops · deploy checklist",
+     "why": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+     "files": [
+      "src/config.ts"
+     ]
+    },
+    {
+     "id": "test",
+     "name": "Behavior fixed by tests",
+     "role": "spec",
+     "tag": "Tests · collapsed",
+     "collapsed": true,
+     "why": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+     "files": [
+      "test/rateLimit.test.ts"
+     ]
+    }
+   ],
+   "files": {
+    "docs/rate-limiting.md": {
+     "service": "docs",
+     "role": "new file — scope decisions",
+     "add": 84,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+     "frag": [
+      [
+       "ctx",
+       "## Scope decisions"
+      ],
+      [
+       "ctx",
+       "- Token bucket, not sliding window: constant memory, allows bursts."
+      ],
+      [
+       "ctx",
+       "- Fail-open on Redis outage: availability over strictness."
+      ],
+      [
+       "ctx",
+       "- Health checks and webhooks are not throttled (outside /api/*)."
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "Scope: token bucket, fail-open, /api/* only"
+      ]
+     ]
+    },
+    "src/middleware/rateLimit.ts": {
+     "service": "backend",
+     "role": "new file — the limiter",
+     "add": 96,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+     "frag": [
+      [
+       "add",
+       "const key = req.get('x-api-key') ?? req.ip;"
+      ],
+      [
+       "add",
+       "const tokens = await takeToken(redis, `rl:${key}`, config.rateLimit);"
+      ],
+      [
+       "add",
+       "if (tokens < 0) {"
+      ],
+      [
+       "add",
+       "  res.set('Retry-After', String(retryAfterSeconds));"
+      ],
+      [
+       "add",
+       "  throw new ApiError(429, 'RATE_LIMITED', 'Too many requests');"
+      ],
+      [
+       "add",
+       "}"
+      ],
+      [
+       "add",
+       "res.set('X-RateLimit-Remaining', String(tokens));"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "takeToken() → pass with headers | 429 Retry-After"
+      ]
+     ]
+    },
+    "src/routes/api.ts": {
+     "service": "backend",
+     "role": "wires the middleware",
+     "add": 9,
+     "del": 2,
+     "why": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+     "frag": [
+      [
+       "ctx",
+       "apiRouter.use(requireAuth);"
+      ],
+      [
+       "add",
+       "apiRouter.use(rateLimit(config.rateLimit));"
+      ],
+      [
+       "ctx",
+       "apiRouter.get('/projects', listProjects);"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "apiRouter.use(rateLimit(...)) after auth"
+      ]
+     ]
+    },
+    "src/middleware/errorHandler.ts": {
+     "service": "backend",
+     "role": "429 in the shared shape",
+     "add": 14,
+     "del": 3,
+     "why": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+     "frag": [
+      [
+       "ctx",
+       "if (err instanceof ApiError) {"
+      ],
+      [
+       "add",
+       "  // Retry-After is already on the response when the limiter threw."
+      ],
+      [
+       "add",
+       "  return res.status(err.status).json({ code: err.code, message: err.message });"
+      ],
+      [
+       "ctx",
+       "}"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "429 renders the standard { code, message } body"
+      ]
+     ]
+    },
+    "src/lib/redis.ts": {
+     "service": "backend",
+     "role": "atomic take-token helper",
+     "add": 18,
+     "del": 0,
+     "why": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+     "frag": [
+      [
+       "add",
+       "const TAKE_TOKEN_LUA = `"
+      ],
+      [
+       "add",
+       "  local n = redis.call('INCR', KEYS[1])"
+      ],
+      [
+       "add",
+       "  if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end"
+      ],
+      [
+       "add",
+       "  return n`;"
+      ],
+      [
+       "add",
+       "export const takeToken = (redis, key, cfg) =>"
+      ],
+      [
+       "add",
+       "  redis.eval(TAKE_TOKEN_LUA, 1, key, cfg.windowSeconds);"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "INCR + EXPIRE as one Lua script (atomic)"
+      ]
+     ]
+    },
+    "src/config.ts": {
+     "service": "backend",
+     "role": "limits from env",
+     "add": 12,
+     "del": 1,
+     "why": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+     "frag": [
+      [
+       "add",
+       "rateLimit: {"
+      ],
+      [
+       "add",
+       "  enabled: process.env.RATE_LIMIT_RPM !== undefined,"
+      ],
+      [
+       "add",
+       "  rpm: Number(process.env.RATE_LIMIT_RPM ?? 0),"
+      ],
+      [
+       "add",
+       "  burst: Number(process.env.RATE_LIMIT_BURST ?? 10),"
+      ],
+      [
+       "add",
+       "},"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "RATE_LIMIT_RPM unset → limiter off"
+      ]
+     ]
+    },
+    "test/rateLimit.test.ts": {
+     "service": "test",
+     "role": "new file — 12 tests",
+     "add": 121,
+     "del": 0,
+     "isNew": true,
+     "why": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+     "frag": [
+      [
+       "ctx",
+       "test('burst cap: bucket never refills above RATE_LIMIT_BURST')"
+      ],
+      [
+       "ctx",
+       "test('throttled request → 429, Retry-After, standard error body')"
+      ],
+      [
+       "ctx",
+       "test('keys are isolated: client A cannot exhaust client B')"
+      ],
+      [
+       "ctx",
+       "test('RATE_LIMIT_RPM unset → middleware is a no-op')"
+      ]
+     ],
+     "preview": [
+      [
+       "add",
+       "12 tests: refill math, both outcomes, isolation"
+      ]
+     ]
+    }
+   },
+   "edges": [
+    [
+     "src/routes/api.ts",
+     "src/middleware/rateLimit.ts",
+     "the /api/* group mounts the limiter after auth"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/lib/redis.ts",
+     "bucket state lives in the atomic take-token counter"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/config.ts",
+     "rpm and burst come from config, not constants"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     "src/middleware/errorHandler.ts",
+     "the 429 renders through the shared error shape"
+    ],
+    [
+     "test/rateLimit.test.ts",
+     "src/middleware/rateLimit.ts",
+     "pins refill math and both outcomes"
+    ]
+   ],
+   "storyboard": {
+    "title": "How a request is limited now",
+    "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+    "cards": [
+     {
+      "id": "client",
+      "kind": "app",
+      "title": "API client",
+      "text": "Calls a public /api endpoint with its API key.",
+      "status": "same"
+     },
+     {
+      "id": "limiter",
+      "kind": "auth",
+      "title": "Rate limiter",
+      "text": "Takes one token from this key's bucket before the request goes on.",
+      "status": "added",
+      "files": [
+       "src/middleware/rateLimit.ts"
+      ]
+     },
+     {
+      "id": "bucket",
+      "kind": "database",
+      "title": "Token bucket",
+      "text": "Counts what each key has left in Redis, refilled every minute.",
+      "status": "added",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "handler",
+      "kind": "service",
+      "title": "The endpoint",
+      "text": "Does the work as before, only when a token was left.",
+      "status": "same",
+      "files": [
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "id": "reject",
+      "kind": "notification",
+      "title": "429 answer",
+      "text": "Tells the client to slow down and when to retry.",
+      "status": "added",
+      "files": [
+       "src/middleware/errorHandler.ts"
+      ],
+      "warning": "Fails open: if Redis is down every request passes unlimited."
+     }
+    ],
+    "arrows": [
+     {
+      "from": "client",
+      "to": "limiter",
+      "label": "each request"
+     },
+     {
+      "from": "limiter",
+      "to": "bucket",
+      "label": "take a token",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "handler",
+      "label": "token left",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "reject",
+      "label": "bucket empty",
+      "status": "added"
+     }
+    ]
+   },
+   "diagrams": [
+    {
+     "kind": "flow-diff",
+     "title": "Request path: before / after",
+     "caption": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+     "mermaid": "flowchart TD\n    A[\"Request to /api/*\"] --> B[\"Auth\"]\n    B --> D[\"(before) straight to handler\"]:::removed\n    D --> C[\"Handler\"]\n    B --> RL{\"Tokens left<br/>in the bucket?\"}:::added\n    RL -- \"yes\" --> C\n    RL -- \"no\" --> R[\"429 Too Many Requests<br/>Retry-After + standard error body\"]:::added\n    click RL call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click R call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/middleware/errorHandler.ts",
+      "src/routes/api.ts"
+     ]
+    },
+    {
+     "kind": "components",
+     "title": "Where bucket state lives",
+     "caption": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+     "mermaid": "flowchart LR\n    subgraph REDIS[\"Redis\"]\n        K[\"rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script\"]:::added\n    end\n    API[\"routes /api/*\"] --> MW[\"rateLimit middleware\"]:::added\n    MW -- \"take token\" --> K\n    CFG[\"config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off\"]:::added --> MW\n    MW -- \"429 via shared shape\" --> EH[\"errorHandler\"]\n    click MW call whydiffOpen(\"src/middleware/rateLimit.ts\")\n    click K call whydiffOpen(\"src/lib/redis.ts\")\n    click CFG call whydiffOpen(\"src/config.ts\")\n    click EH call whydiffOpen(\"src/middleware/errorHandler.ts\")",
+     "files": [
+      "src/middleware/rateLimit.ts",
+      "src/lib/redis.ts",
+      "src/config.ts",
+      "src/middleware/errorHandler.ts"
+     ]
+    }
+   ],
+   "standards": [
+    {
+     "severity": "warn",
+     "finding": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+     "file": "src/middleware/rateLimit.ts",
+     "line": 41,
+     "pattern": "config-first: all tunables live in src/config.ts"
+    },
+    {
+     "severity": "info",
+     "finding": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+     "file": "src/lib/redis.ts",
+     "line": 12
+    },
+    {
+     "severity": "ok",
+     "finding": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off)."
+    }
+   ],
+   "tests": {
+    "summary": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+    "fixed": [
+     "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+     "Throttled request → 429 with Retry-After and the standard { code, message } body",
+     "Per-key isolation: one client cannot drain another client's bucket",
+     "IP fallback is used when no API key header is present",
+     "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)"
+    ],
+    "gaps": [
+     "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+     "Fail-open when Redis is down — the decision exists in docs, not in a test",
+     "Retry-After correctness across a window boundary (clock skew)"
+    ],
+    "files": [
+     "test/rateLimit.test.ts"
+    ]
+   },
+   "ops": {
+    "env": [
+     {
+      "name": "RATE_LIMIT_RPM",
+      "status": "added",
+      "note": "requests per minute per key; unset = limiter off"
+     },
+     {
+      "name": "RATE_LIMIT_BURST",
+      "status": "added",
+      "note": "bucket size; defaults to 10"
+     }
+    ],
+    "migrations": [],
+    "deploy": [
+     "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+     "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)"
+    ],
+    "note": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape."
+   },
+   "blastRadius": [
+    {
+     "path": "src/routes/webhooks.ts",
+     "why": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service."
+    },
+    {
+     "path": "ops/nginx.conf",
+     "why": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit."
+    },
+    {
+     "path": "src/middleware/auth.ts",
+     "why": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it."
+    }
+   ],
+   "manifest": [
+    [
+     "docs/rate-limiting.md",
+     84,
+     0,
+     "docs",
+     true
+    ],
+    [
+     "src/config.ts",
+     12,
+     1,
+     "ops"
+    ],
+    [
+     "src/lib/redis.ts",
+     18,
+     0,
+     "infra"
+    ],
+    [
+     "src/middleware/errorHandler.ts",
+     14,
+     3,
+     "core"
+    ],
+    [
+     "src/middleware/rateLimit.ts",
+     96,
+     0,
+     "core",
+     true
+    ],
+    [
+     "src/routes/api.ts",
+     9,
+     2,
+     "core"
+    ],
+    [
+     "test/rateLimit.test.ts",
+     121,
+     0,
+     "test",
+     true
+    ]
+   ]
+  }
+ },
+ "buildFileTree": {
+  "args": [
+   [
+    "docs/rate-limiting.md",
+    "src/middleware/rateLimit.ts",
+    "src/routes/api.ts",
+    "src/middleware/errorHandler.ts",
+    "src/lib/redis.ts",
+    "src/config.ts",
+    "test/rateLimit.test.ts"
+   ]
+  ],
+  "out": [
+   {
+    "kind": "dir",
+    "name": "docs",
+    "key": "docs/",
+    "children": [
+     {
+      "kind": "file",
+      "name": "rate-limiting.md",
+      "path": "docs/rate-limiting.md"
+     }
+    ]
+   },
+   {
+    "kind": "dir",
+    "name": "src",
+    "key": "src/",
+    "children": [
+     {
+      "kind": "dir",
+      "name": "lib",
+      "key": "src/lib/",
+      "children": [
+       {
+        "kind": "file",
+        "name": "redis.ts",
+        "path": "src/lib/redis.ts"
+       }
+      ]
+     },
+     {
+      "kind": "dir",
+      "name": "middleware",
+      "key": "src/middleware/",
+      "children": [
+       {
+        "kind": "file",
+        "name": "errorHandler.ts",
+        "path": "src/middleware/errorHandler.ts"
+       },
+       {
+        "kind": "file",
+        "name": "rateLimit.ts",
+        "path": "src/middleware/rateLimit.ts"
+       }
+      ]
+     },
+     {
+      "kind": "dir",
+      "name": "routes",
+      "key": "src/routes/",
+      "children": [
+       {
+        "kind": "file",
+        "name": "api.ts",
+        "path": "src/routes/api.ts"
+       }
+      ]
+     },
+     {
+      "kind": "file",
+      "name": "config.ts",
+      "path": "src/config.ts"
+     }
+    ]
+   },
+   {
+    "kind": "dir",
+    "name": "test",
+    "key": "test/",
+    "children": [
+     {
+      "kind": "file",
+      "name": "rateLimit.test.ts",
+      "path": "test/rateLimit.test.ts"
+     }
+    ]
+   }
+  ]
+ },
+ "acceptTranslation": {
+  "args": [
+   "use <code>retry()</code> here",
+   "используй <code>retry()</code> тут"
+  ],
+  "out": "используй <code>retry()</code> тут"
+ },
+ "storyboardMermaid": {
+  "args": [
+   {
+    "title": "How a request is limited now",
+    "caption": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+    "cards": [
+     {
+      "id": "client",
+      "kind": "app",
+      "title": "API client",
+      "text": "Calls a public /api endpoint with its API key.",
+      "status": "same"
+     },
+     {
+      "id": "limiter",
+      "kind": "auth",
+      "title": "Rate limiter",
+      "text": "Takes one token from this key's bucket before the request goes on.",
+      "status": "added",
+      "files": [
+       "src/middleware/rateLimit.ts"
+      ]
+     },
+     {
+      "id": "bucket",
+      "kind": "database",
+      "title": "Token bucket",
+      "text": "Counts what each key has left in Redis, refilled every minute.",
+      "status": "added",
+      "files": [
+       "src/lib/redis.ts"
+      ]
+     },
+     {
+      "id": "handler",
+      "kind": "service",
+      "title": "The endpoint",
+      "text": "Does the work as before, only when a token was left.",
+      "status": "same",
+      "files": [
+       "src/routes/api.ts"
+      ]
+     },
+     {
+      "id": "reject",
+      "kind": "notification",
+      "title": "429 answer",
+      "text": "Tells the client to slow down and when to retry.",
+      "status": "added",
+      "files": [
+       "src/middleware/errorHandler.ts"
+      ],
+      "warning": "Fails open: if Redis is down every request passes unlimited."
+     }
+    ],
+    "arrows": [
+     {
+      "from": "client",
+      "to": "limiter",
+      "label": "each request"
+     },
+     {
+      "from": "limiter",
+      "to": "bucket",
+      "label": "take a token",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "handler",
+      "label": "token left",
+      "status": "added"
+     },
+     {
+      "from": "limiter",
+      "to": "reject",
+      "label": "bucket empty",
+      "status": "added"
+     }
+    ]
+   }
+  ],
+  "out": "flowchart LR\n  sb0[\"<div class='sbc'><span class='sbi' data-k='app'></span><div class='sbt'><b class='sbh'>API client</b><span class='sbx'>Calls a public /api endpoint with its API key.</span></div></div>\"]\n  sb1[\"<div class='sbc'><span class='sbi' data-k='auth'></span><div class='sbt'><b class='sbh'>Rate limiter</b><span class='sbtag'>new</span><span class='sbx'>Takes one token from this key#39;s bucket before the request goes on.</span></div></div>\"]\n  sb2[\"<div class='sbc'><span class='sbi' data-k='database'></span><div class='sbt'><b class='sbh'>Token bucket</b><span class='sbtag'>new</span><span class='sbx'>Counts what each key has left in Redis, refilled every minute.</span></div></div>\"]\n  sb3[\"<div class='sbc'><span class='sbi' data-k='service'></span><div class='sbt'><b class='sbh'>The endpoint</b><span class='sbx'>Does the work as before, only when a token was left.</span></div></div>\"]\n  sb4[\"<div class='sbc'><span class='sbi' data-k='notification'></span><div class='sbt'><b class='sbh'>429 answer</b><span class='sbtag'>new</span><span class='sbx'>Tells the client to slow down and when to retry.</span><span class='sbw'><span class='sbi sbi-w' data-m='warning'></span>Fails open: if Redis is down every request passes unlimited.</span></div></div>\"]\n  sb0 -->|\"each request\"| sb1\n  sb1 ==>|\"take a token\"| sb2\n  sb1 ==>|\"token left\"| sb3\n  sb1 ==>|\"bucket empty\"| sb4\n  class sb1 added\n  click sb1 call whydiffOpen(\"src/middleware/rateLimit.ts\")\n  class sb2 added\n  click sb2 call whydiffOpen(\"src/lib/redis.ts\")\n  click sb3 call whydiffOpen(\"src/routes/api.ts\")\n  class sb4 added\n  click sb4 call whydiffOpen(\"src/middleware/errorHandler.ts\")"
+ }
+}

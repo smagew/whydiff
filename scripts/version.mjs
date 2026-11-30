@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..')
-// plugin.json is the source of truth — assemble.mjs stamps its version into the map.
+// plugin.json is the source of truth — the assembler (`whydiff assemble`) stamps its version into the map.
 const VERSION_FILES = ['.claude-plugin/plugin.json', 'package.json', '.claude-plugin/marketplace.json']
 const CHANGELOG = 'CHANGELOG.md'
 

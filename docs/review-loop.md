@@ -4,6 +4,11 @@ Status: accepted and fully implemented (2026-08-06); all seven steps below are s
 Supersedes nothing. Extends `scripts/serve.mjs` (ask) and `templates/viewer.html`.
 Where the implementation departed from this document, the staging section says so.
 
+> Written when the deterministic layer was Node scripts. Since 2026-11 it is the Go binary:
+> `scripts/<name>.mjs` is now `whydiff <name>` (`internal/<name>`, e.g. `scripts/serve.mjs` →
+> `internal/serve`, `scripts/review.mjs` → `internal/review`). Line references are to the
+> old files; the behaviour described was ported unchanged.
+
 ## Context
 
 `serve.mjs` gave the map one interactive capability: ask a question about an

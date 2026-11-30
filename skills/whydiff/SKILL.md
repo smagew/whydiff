@@ -45,12 +45,12 @@ No analysis runs: the map is already there, and only its reader-facing text is
 translated into a catalog beside it (`.whydiff/translations/<code>.json`). The map
 itself is never rewritten; the report gets a language switch.
 
-1. `node ${CLAUDE_PLUGIN_ROOT}/scripts/translate.mjs extract <repo>/.whydiff/review-map.json --lang <code>`
+1. `${CLAUDE_PLUGIN_ROOT}/bin/whydiff translate extract <repo>/.whydiff/review-map.json --lang <code>`
    — prints the IN and OUT paths, or that the translation is already complete (then
    skip to 4). If there is no map yet, say so and stop.
 2. Spawn `whydiff:translator` once with `IN: <in path>`, `OUT: <out path>`,
    `TARGET_LANGUAGE: <code>`.
-3. `node ${CLAUDE_PLUGIN_ROOT}/scripts/translate.mjs apply <repo>/.whydiff/review-map.json --lang <code>`
+3. `${CLAUDE_PLUGIN_ROOT}/bin/whydiff translate apply <repo>/.whydiff/review-map.json --lang <code>`
 4. Deliver as in step 6 (serve, or `headless`: stop). The language menu in the
    report's title bar switches between the original and every translation.
 
@@ -59,7 +59,7 @@ itself is never rewritten; the report gets a language switch.
 ### 1. Deterministic data
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/gather.mjs --repo <repo> [--ref <spec>]
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff gather --repo <repo> [--ref <spec>]
 ```
 
 One bundled command creates `.whydiff/`, writes `manifest.json` and `diff.patch`,
@@ -74,8 +74,8 @@ assemble or serve a `review-map.json` already in `.whydiff/`: it is an earlier r
 
 Every pipeline run is timed (events land in `.whydiff/timing.jsonl`). This is
 measurement ONLY — never skip or shorten an analysis step to make the numbers look
-better. `timing.mjs log <event>` remains available for the later per-stage marks
-(`briefing_done`, and each pass), and `timing.mjs report` writes the summary.
+better. `${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing log <event>` remains available for the later per-stage marks
+(`briefing_done`, and each pass), and `whydiff timing report` writes the summary.
 
 For working-tree mode also capture untracked file contents (they are absent from
 the patch): list them from the manifest (`isNew: true`) — agents will Read them
@@ -103,7 +103,7 @@ consult it before exploratory grepping.
 
 ### 3. Parallel analysis passes
 
-You are done reading: `timing.mjs log briefing_done --repo <repo>`.
+You are done reading: `${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing log briefing_done --repo <repo>`.
 
 **Core by default; the rest are lazy.** A default run spawns only the three CORE
 agents — `classifier`, `diagrammer` and `illustrator` — which give the reviewer the
@@ -111,7 +111,7 @@ Code map, Diagrams (the `illustrator`'s plain-language storyboard first) and Ops
 (env). The four OPTIONAL passes — `summariser`,
 `standards-reviewer`, `tests-analyst`, `story-writer` — are NOT spawned by default:
 their tabs render as a one-line explanation with a **Generate** button that runs
-that pass on demand (served mode), and `merge.mjs` records which passes ran in the
+that pass on demand (served mode), and `whydiff merge` records which passes ran in the
 map's `generated` list. The `summariser` writes the **Summary** (the map's `story`,
 a plain-language causal walkthrough); the classifier no longer authors it, so a
 default run leaves `story` empty and the Summary tab lazy. Spawn the optional
@@ -133,13 +133,13 @@ core-only run. The ids map to the optional agents:
 | `stories` | `whydiff:story-writer` | User stories |
 
 Spawn the chosen agents IN ONE MESSAGE (they are independent), logging
-`timing.mjs log agents_spawned --repo <repo>` right before the spawn message and
-`timing.mjs log agents_done --repo <repo>` in your first tool call after they all
+`${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing log agents_spawned --repo <repo>` right before the spawn message and
+`${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing log agents_done --repo <repo>` in your first tool call after they all
 return. **Never skip `agents_done`** — without it the timing report cannot
 separate agent time from your own, and 80% of the run becomes unattributable.
 
 **Every agent writes its own output file; you never retype an agent's answer.**
-Each returns one confirmation line, and `merge.mjs` reads the files. Retyping a
+Each returns one confirmation line, and `whydiff merge` reads the files. Retyping a
 150 KB answer into a file costs more wall-clock than the entire merge.
 
 | Agent | Tier | Writes (`OUT:`) | Contents |
@@ -174,7 +174,7 @@ Splitting by service area produced a 17× imbalance there (5 KB against 86 KB) a
 the whole run waited on the big one.
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/shards.mjs --repo <repo> [--ref <spec>] \
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff shards --repo <repo> [--ref <spec>] \
   --budget 300 --skip <comma-separated SKIP paths>
 ```
 
@@ -184,7 +184,7 @@ estimate. Spawn one classifier per shard, in the same message, each with:
 - `SCOPE:` — that shard's file list, verbatim from `shards.json`
 - `OUT: <repo>/.whydiff/classifier-<id>.json` — the id from the plan
 
-Filenames must start with `classifier`; `merge.mjs` picks up every
+Filenames must start with `classifier`; `whydiff merge` picks up every
 `classifier*.json`. Each shard covers `files` plus group membership and `edges`
 for its scope, and skips `intent`/`story`/`ops`.
 
@@ -192,7 +192,7 @@ If the plan warns that even `--max-shards` does not fit the budget, the input is
 too big rather than the split wrong: extend `SKIP:` or narrow the diff. Say so in
 the final summary instead of silently taking longer.
 
-You do NOT merge the shards by hand — `merge.mjs` unifies groups, keeps only edges
+You do NOT merge the shards by hand — `whydiff merge` unifies groups, keeps only edges
 whose both ends survived, and holds every file to one group. The other agents
 are never sharded.
 
@@ -224,12 +224,12 @@ optional — omitted, the shards' `ops` are concatenated.
 - `groups` carries the same list you passed to the shards as `GROUPS:` — metadata
   only, no `files`. **Required whenever you passed `GROUPS:`**: the classifier then
   emits `{ "id", "files" }` only, so this is the sole source of every group's
-  `name`/`role`/`why` — leave it out and `merge.mjs` refuses the map. A group nobody
+  `name`/`role`/`why` — leave it out and `whydiff merge` refuses the map. A group nobody
   assigned a file to is dropped.
 - `skip` is your `SKIP:` list. Those files get no code fragment; everything else
   gets one lifted from the patch.
 - `strings` supplies the report-language wording for the fallback group
-  `merge.mjs` creates if some diff file was described by no pass; omit it for an
+  `whydiff merge` creates if some diff file was described by no pass; omit it for an
   English report.
 
 Nothing else goes in this file. Do not copy `files`, `edges`, `diagrams`,
@@ -239,7 +239,7 @@ already on disk or derived from the patch.
 Then merge:
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/merge.mjs --repo <repo> [--ref <spec>]
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff merge --repo <repo> [--ref <spec>]
 ```
 
 It re-collects the manifest from git (files can appear mid-run), takes
@@ -252,24 +252,24 @@ shards, usually means the `SCOPE:` split was wrong.
 You have read the diff — so review the result critically, in ONE pass with a fixed
 goal: fix agent claims the diff contradicts, drop diagrams that do not show a flow
 change. Nothing else — do not re-read files you already read or polish wording.
-Fix the agent's own file and re-run `merge.mjs` (preferred: it re-validates), or
+Fix the agent's own file and re-run `whydiff merge` (preferred: it re-validates), or
 edit `review-map.json` in place. Then, whether or not you changed anything:
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/timing.mjs log review_done --repo <repo>
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing log review_done --repo <repo>
 ```
 
 ### 5. Validate — only after a hand edit
 
-`merge.mjs` refuses to write a map that fails the structural checks OR disagrees
+`whydiff merge` refuses to write a map that fails the structural checks OR disagrees
 with git, so a map it wrote is already valid. Run the validator **only if you edited
 `review-map.json` in place** after the last merge:
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/validate.mjs <repo>/.whydiff/review-map.json --repo <repo> [--ref <spec>]
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff validate <repo>/.whydiff/review-map.json --repo <repo> [--ref <spec>]
 ```
 
-(validate.mjs and assemble.mjs log their own timing events automatically.)
+(whydiff validate and whydiff assemble log their own timing events automatically.)
 
 Fix every reported error and re-run until clean. Never hand-wave a failure: the
 whole point is that completeness is enforced deterministically.
@@ -278,7 +278,7 @@ Then re-attach any review discussion from a previous run of this map — always,
 on a first run, when it prints one line and does nothing:
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/rebind.mjs --repo <repo>
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff rebind --repo <repo>
 ```
 
 A journal of questions, plans and agreed tasks (`.whydiff/review.log.jsonl`) outlives
@@ -291,20 +291,16 @@ had a remark on something that is no longer in the report.
 ### 6. Deliver — serve the live report (default)
 
 **`headless` argument → skip this whole step.** When the skill is invoked with
-`headless` (by `scripts/run.mjs`, the desktop app, CI), the caller validates,
-assembles and serves the map itself. Stop once `rebind.mjs` has run: do not start
-`serve.mjs`, do not assemble, do not `open` anything. Reply with one line naming
+`headless` (by `whydiff run`, the desktop app, CI), the caller validates,
+assembles and serves the map itself. Stop once `whydiff rebind` has run: do not start
+`whydiff serve`, do not assemble, do not `open` anything. Reply with one line naming
 `<repo>/.whydiff/review-map.json`. Starting the server there is the worst thing
 the run can do: it never exits, so `claude -p` waits for the shell's ten-minute
 timeout with the map already done.
 
-
-Both serving and assembling inline the mermaid bundle from the plugin's
-`node_modules`. On a fresh install it is missing — check once and install if needed:
-
-```bash
-[ -d ${CLAUDE_PLUGIN_ROOT}/node_modules/mermaid ] || npm install --prefix ${CLAUDE_PLUGIN_ROOT} --omit=dev
-```
+The first `${CLAUDE_PLUGIN_ROOT}/bin/whydiff` call of a plugin version downloads its
+binary once (a few MB, checked against the release's checksums); it carries the
+viewer and the diagram renderer, so nothing else needs installing.
 
 **Serve it. This is the default way to hand the map over — not a static file.**
 The report only earns its keep live: the reviewer selects anything and asks about
@@ -315,11 +311,11 @@ panel are inert. So unless the user explicitly wants a file to keep or an artifa
 to publish, serve — do not assemble.
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/serve.mjs <repo>/.whydiff/review-map.json \
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff serve <repo>/.whydiff/review-map.json \
   --repo <repo> [--port 7777]
 ```
 
-`serve.mjs` opens the map in the default browser and prints the
+`whydiff serve` opens the map in the default browser and prints the
 `http://127.0.0.1:<port>/` URL as its **last** line (pass `--no-open` to suppress it — for
 CI, or a host that loads the URL itself). Point the user at that URL; do not bury it under a
 summary. The server injects a per-run token and answers from the page by calling
@@ -328,7 +324,7 @@ Anchors: a user-story card, a Summary block (⌘/Ctrl-click several for one ques
 about the set), a diagram (Alt-click one node), or any text selection. Every remark
 is appended to the review journal at `<repo>/.whydiff/review.log.jsonl` and reloaded
 on the next serve, so it is not lost when the tab closes. To read that journal from a
-terminal: `node ${CLAUDE_PLUGIN_ROOT}/scripts/review.mjs <repo>/.whydiff`.
+terminal: `${CLAUDE_PLUGIN_ROOT}/bin/whydiff review <repo>/.whydiff`.
 
 The same panel has an **Instruct** mode: the user says what should change at the
 anchored place, and the reply is a plan (files, what proves it done, blast radius,
@@ -353,7 +349,7 @@ When the user wants that queue done, there are two ways, and they do the same wo
 in different places:
 - `/whydiff-work` (a separate skill in this plugin) — in this session, one task at a
   time, against the criterion each task carries;
-- `serve.mjs --work` — from the report itself: each agreed task gets a *do it in a
+- `whydiff serve --work` — from the report itself: each agreed task gets a *do it in a
   worktree* button, the agent works a throwaway copy of the tree, and the resulting
   patch reaches the real tree only when the user applies it. Mention this only if
   they ask for it: it spends tokens per task and lets an agent edit files (in the
@@ -370,7 +366,7 @@ When the user wants a file to keep or an artifact to publish rather than an
 interactive session, assemble a self-contained HTML:
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/assemble.mjs <repo>/.whydiff/review-map.json \
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff assemble <repo>/.whydiff/review-map.json \
   --repo <repo> --out <repo>/.whydiff/<date>-<slug>.html
 ```
 
@@ -383,7 +379,7 @@ served copy, then export.
 Generate the timing report (do this on any run):
 
 ```bash
-node ${CLAUDE_PLUGIN_ROOT}/scripts/timing.mjs report --repo <repo>
+${CLAUDE_PLUGIN_ROOT}/bin/whydiff timing report --repo <repo>
 ```
 
 Finish with a SHORT handoff in the report language — **do not transcribe the report
@@ -396,7 +392,7 @@ wall of terminal text buries the one thing that matters, the URL. Keep it to a f
   tab, do not paste the findings;
 - one line pointing at `.whydiff/timing-report.md` (total time + slowest phase).
 
-`serve.mjs` already opened the map in the browser and printed the URL as its **last** line;
+`whydiff serve` already opened the map in the browser and printed the URL as its **last** line;
 end your handoff by pointing there, not by re-explaining the report.
 
 ## Quality bar (from the project principles)
@@ -409,7 +405,7 @@ end your handoff by pointing there, not by re-explaining the report.
    never two side-by-side versions. Exception that is REQUIRED, not optional:
    schema-changing migrations get an `er-diff` (tables/columns before/after).
 5. Empty ops sections are information ("no env changes") — never omit `ops`.
-6. Completeness is proven by `validate.mjs`, not asserted.
+6. Completeness is proven by `whydiff validate`, not asserted.
 7. Every user story carries a verdict (`delivered`/`partial`/`broken`/`regressed`)
    backed by the diff. A story without one is documentation, not review. An empty
    `stories` list is a real answer for a refactor — never pad it.

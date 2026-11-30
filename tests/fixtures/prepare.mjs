@@ -8,14 +8,14 @@
 // fixtures.json, fetched with --depth 2 into <fixtures dir>/<name> (see dir.mjs). The diff to
 // analyze is therefore always HEAD~1..HEAD. Our own manifest is cross-checked
 // against the GitHub stats recorded in fixtures.json, so preparing a fixture
-// also verifies that manifest.mjs counts what GitHub counts.
+// also verifies that `whydiff manifest` counts what GitHub counts.
 
 import { readFileSync, existsSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { collectManifest } from '../../scripts/lib.mjs'
 import { fixturesDir } from './dir.mjs'
+import { whydiff } from '../whydiff-bin.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
@@ -64,12 +64,12 @@ if (f.generator) {
   }
 
   // Cross-check our manifest against the GitHub stats recorded at pinning time.
-  const { totals } = collectManifest(dir, 'HEAD~1..HEAD')
+  const { totals } = JSON.parse(execFileSync(whydiff(), ['manifest', '--repo', dir, '--ref', 'HEAD~1..HEAD'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }))
   const got = { files: totals.filesChanged + totals.filesNew, added: totals.added, deleted: totals.deleted }
   const bad = Object.entries(f.expect).filter(([k, v]) => got[k] !== v)
   if (bad.length) {
     console.error(`\nMANIFEST MISMATCH for ${name}: expected ${JSON.stringify(f.expect)}, got ${JSON.stringify(got)}`)
-    console.error('Either manifest.mjs regressed, or the pinned expectations need updating.')
+    console.error('Either `whydiff manifest` regressed, or the pinned expectations need updating.')
     process.exit(1)
   }
   console.log(`manifest cross-check OK: ${got.files} files, +${got.added}/-${got.deleted}`)
@@ -84,4 +84,4 @@ Run the plugin against it (from a terminal):
   > /whydiff HEAD~1..HEAD
 
 Then look at the timing:
-  node ${join(root, 'scripts', 'timing.mjs')} report --repo ${dir} && cat ${join(dir, '.whydiff', 'timing-report.md')}`)
+  ${join(root, 'bin', 'whydiff')} timing report --repo ${dir} && cat ${join(dir, '.whydiff', 'timing-report.md')}`)

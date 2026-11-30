@@ -1,0 +1,7 @@
+{
+ "status": 1,
+ "crash": false,
+ "stdout": "",
+ "stderr": "Integrity check failed:\n  - group docs: unknown file no/such/file.ts\n",
+ "html": false
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "whydiff",
+  "outputfilename": "whydiff",
+  "frontend:dir": ".",
+  "frontend:install": "npm install --ignore-scripts --no-audit --no-fund",
+  "frontend:build": "npx vite build -c vite.wails.config.mjs",
+  "frontend:dev:watcher": "npx vite -c vite.wails.config.mjs",
+  "frontend:dev:serverUrl": "auto",
+  "wailsjsdir": "./build/wailsjs",
+  "author": {
+    "name": "whydiff"
+  },
+  "info": {
+    "companyName": "whydiff",
+    "productName": "whydiff",
+    "productVersion": "0.1.0",
+    "copyright": "whydiff",
+    "comments": "Review a change by its meaning: a git diff mapped into an interactive review."
+  }
+}

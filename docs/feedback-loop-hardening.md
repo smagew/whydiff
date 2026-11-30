@@ -5,6 +5,11 @@ execution, already shipped). Records the failure modes we must cover and what we
 **reuse** vs **reject** vs **spike**, so the "childhood diseases" of this pattern
 are decided deliberately rather than rediscovered.
 
+> Written when the deterministic layer was Node scripts. Since 2026-11 it is the Go binary:
+> `scripts/<name>.mjs` is now `whydiff <name>` (`internal/<name>`, e.g. `scripts/serve.mjs` →
+> `internal/serve`, `scripts/review.mjs` → `internal/review`). Line references are to the
+> old files; the behaviour described was ported unchanged.
+
 > **Update (2026-08-12), after an empirical check:** the "patch doesn't apply" row
 > below originally said *adopt `git apply --3way`*. A quick experiment killed that:
 > `--3way` implies `--index`, and the reviewed tree is **dirty** (the change under

@@ -1,6 +1,6 @@
 name: desktop
 
-# Build + release the desktop app (app/) for macOS, Linux and Windows on their own
+# Build + release the desktop app (app/, Wails v2) for macOS, Linux and Windows on their own
 # runners — the reliable way to get all three, since they can't be cross-built from
 # one OS. Unsigned (see docs/desktop-app.md, Phase 6): macOS is ad-hoc signed, so it
 # opens with a one-time "cannot verify developer" prompt; Windows SmartScreen warns.
@@ -65,38 +65,73 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            flag: --mac
-          - os: ubuntu-22.04 # not ubuntu-latest (24.04): electron-builder's AppImage
-            flag: --linux     # tooling needs libfuse2, which 24.04 no longer ships
+          - os: ubuntu-22.04 # webkit2gtk-4.0 (Wails v2's default) and libfuse2 for appimagetool
           - os: windows-latest
-            flag: --win
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      # Root deps provide mermaid, which the app bundles for the assembler.
-      - run: npm install
+          node-version: 22
+      # Root deps: mermaid + highlight.js, embedded into the binary (make bundles). App deps: the
+      # React renderer (Vite) and the pdfjs build the PDF export runs in Chrome (make pdfjs).
+      - run: npm ci
       - run: npm ci
         working-directory: app
-      # Stamp app/package.json with the release version so installer filenames
-      # (whydiff-X.Y.Z.*) match the GitHub Release.
-      - name: sync app version
-        shell: bash
-        working-directory: app
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev libfuse2
+      - name: Windows installer tool
+        if: runner.os == 'Windows'
+        run: choco install nsis -y
+      # The installers keep the names the Electron builds had (whydiff-mac-arm64.dmg,
+      # whydiff-win-x64.exe, whydiff-linux-x64.AppImage): the viewer's "Download the app" link and
+      # the update check of apps already installed look for exactly these.
+      - name: build + package (unsigned; macOS ad-hoc signed)
+        env:
+          V: ${{ needs.plan.outputs.version }}
         run: |
-          V="${{ needs.plan.outputs.version }}"
-          node -e "const fs=require('fs'),p=require('./package.json');p.version=process.argv[1];fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')" "$V"
-          echo "app version → $V"
-      - name: build + package (ad-hoc signed, not notarised)
-        working-directory: app
-        # No Developer ID: mac is ad-hoc signed via electron-builder.yml (afterPack hook).
-        # We deliberately do NOT set CSC_IDENTITY_AUTO_DISCOVERY=false — with it off,
-        # electron-builder skips signing entirely and the arm64 app ships "damaged".
-        run: npx electron-vite build && npx electron-builder ${{ matrix.flag }} --publish never
+          set -euo pipefail
+          make bundles pdfjs
+          node -e "const fs=require('fs'),f='app/wails.json',w=JSON.parse(fs.readFileSync(f));w.info.productVersion=process.argv[1];fs.writeFileSync(f,JSON.stringify(w,null,2)+'\n')" "$V"
+          mkdir -p app/release
+          cd app
+          LD="-X main.version=$V"
+          case "$RUNNER_OS" in
+            macOS)
+              # One universal app (Apple Silicon + Intel) under the arm64 name the links use.
+              wails build -clean -trimpath -m -platform darwin/universal -ldflags "$LD"
+              codesign --force --deep -s - build/bin/whydiff.app
+              ditto -c -k --keepParent build/bin/whydiff.app release/whydiff-mac-arm64.zip
+              hdiutil create -volname whydiff -srcfolder build/bin/whydiff.app -ov -format UDZO release/whydiff-mac-arm64.dmg
+              ;;
+            Windows)
+              wails build -clean -trimpath -m -nsis -ldflags "$LD"
+              cp build/bin/*installer*.exe release/whydiff-win-x64.exe
+              ;;
+            Linux)
+              wails build -clean -trimpath -m -ldflags "$LD"
+              mkdir -p AppDir/usr/bin
+              cp build/bin/whydiff AppDir/usr/bin/whydiff
+              cp build/appicon.png AppDir/whydiff.png
+              printf '[Desktop Entry]\nName=whydiff\nExec=whydiff\nIcon=whydiff\nType=Application\nCategories=Development;\n' > AppDir/whydiff.desktop
+              printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/whydiff" "$@"\n' > AppDir/AppRun
+              chmod +x AppDir/AppRun
+              curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+              chmod +x appimagetool
+              ARCH=x86_64 ./appimagetool AppDir release/whydiff-linux-x64.AppImage
+              ;;
+          esac
+          ls -la release
       # always() so a target that builds early (e.g. Linux AppImage) still uploads even
-      # if a later target in the same run fails (e.g. deb) — we never lose a good build.
+      # if a later target in the same run fails — we never lose a good build.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -105,7 +140,6 @@ jobs:
             app/release/*.dmg
             app/release/*.zip
             app/release/*.AppImage
-            app/release/*.deb
             app/release/*.exe
           if-no-files-found: warn
 
@@ -134,7 +168,7 @@ jobs:
 
             - **macOS** (`.dmg` or `.zip`, Apple Silicon): ad-hoc signed, not notarised, so first launch is blocked with "Apple could not verify … malware". Allow it once: **System Settings → Privacy & Security → Open Anyway** (on older macOS, right-click the app → **Open**). No Terminal needed.
             - **Windows**: the `.exe` installer. SmartScreen may warn ("unknown publisher") — **More info → Run anyway**.
-            - **Linux**: `.AppImage` (portable, `chmod +x` then run) or `.deb`.
+            - **Linux**: `.AppImage` (portable, `chmod +x` then run). Needs WebKitGTK (`libwebkit2gtk-4.0`).
 
             Requires Claude Code (`claude`) and `git` installed — the app drives them to produce the map.
       # A MOVING pointer to the newest app build. The app has its own version (app-v*), separate
@@ -142,7 +176,7 @@ jobs:
       # no installer. This `app-latest` release always holds the current installers under stable
       # version-less names, so the viewer's "Download the app" links resolve:
       #   .../releases/download/app-latest/whydiff-<os>-<arch>.<ext>  (see appDownloadUrl() in
-      # templates/viewer.html, and artifactName in app/electron-builder.yml). make_latest:false so
+      # templates/viewer.html, and the package step above). make_latest:false so
       # it does not steal the repo's "Latest" badge from the real versioned releases.
       - uses: softprops/action-gh-release@v2
         with:

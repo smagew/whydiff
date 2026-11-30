@@ -1,0 +1,791 @@
+{
+  "lang": "pt-BR",
+  "strings": {
+    "[\"meta\",\"title\"]": {
+      "src": "Per-key API rate limiting",
+      "text": "Pér-kéy API raté limiting"
+    },
+    "[\"intent\"]": {
+      "src": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+      "text": "Public API endpoints get a <b>token-bucket rate limiter</b> keyed by API key, returning <code>429</code> with <code>Retry-After</code> once a client exceeds its budget.",
+      "kept": true
+    },
+    "[\"story\",0,\"label\"]": {
+      "src": "Goal",
+      "text": "Goal"
+    },
+    "[\"story\",2,\"label\"]": {
+      "src": "Step 1 · middleware",
+      "text": "Stép 1 · middléwaré"
+    },
+    "[\"story\",4,\"label\"]": {
+      "src": "Consequence · Redis",
+      "text": "Conséquéncé · Rédis"
+    },
+    "[\"story\",6,\"label\"]": {
+      "src": "Consequence · config",
+      "text": "Conséquéncé · config"
+    },
+    "[\"story\",8,\"label\"]": {
+      "src": "Confirmation",
+      "text": "Confirmation"
+    },
+    "[\"story\",0,\"text\"]": {
+      "src": "Protect the public API from a single client exhausting the service: per-key rate limiting with a token bucket, off by default in development.",
+      "text": "Protéct thé public API from a singlé cliént éxhausting thé sérvicé: pér-kéy raté limiting with a tokén buckét, off by défault in dévélopmént."
+    },
+    "[\"story\",2,\"text\"]": {
+      "src": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "text": "New <code>rateLimit</code> middleware on the <code>/api/*</code> route group: refills the bucket from elapsed time, takes a token, sets <code>X-RateLimit-Remaining</code>. Two outcomes:",
+      "kept": true
+    },
+    "[\"story\",4,\"text\"]": {
+      "src": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "text": "Bucket state is an <code>INCR</code>-and-<code>EXPIRE</code> pair executed as one atomic Lua script; keys are <code>rl:{key}:{window}</code> with a TTL, so state cleans itself up.",
+      "kept": true
+    },
+    "[\"story\",6,\"text\"]": {
+      "src": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "text": "Two new env vars: <code>RATE_LIMIT_RPM</code> (requests per minute) and <code>RATE_LIMIT_BURST</code>. Unset RPM disables the limiter — development stays friction-free, and the rollout is a config change.",
+      "kept": true
+    },
+    "[\"story\",8,\"text\"]": {
+      "src": "12 tests: refill math including burst, both middleware outcomes, per-key isolation, the 429 response shape, and the limiter staying off when RPM is unset.",
+      "text": "12 tésts: réfill math including burst, both middléwaré outcomés, pér-kéy isolation, thé 429 résponsé shapé, and thé limitér staying off whén RPM is unsét."
+    },
+    "[\"story\",1,\"link\"]": {
+      "src": "a limiter needs a decision point on the request path — that is a middleware in this codebase",
+      "text": "a limitér nééds a décision point on thé réquést path — that is a middléwaré in this codébasé"
+    },
+    "[\"story\",3,\"link\"]": {
+      "src": "counters must stay correct across instances — a naive GET+SET loses increments under concurrent load",
+      "text": "countérs must stay corréct across instancés — a naivé GET+SET losés incréménts undér concurrént load"
+    },
+    "[\"story\",5,\"link\"]": {
+      "src": "limits differ per environment, so they come from config rather than constants",
+      "text": "limits différ pér énvironmént, so théy comé from config rathér than constants"
+    },
+    "[\"story\",7,\"link\"]": {
+      "src": "fixing the behavior",
+      "text": "fixing thé béhavior"
+    },
+    "[\"groups\",0,\"name\"]": {
+      "src": "Decision record",
+      "text": "Décision récord"
+    },
+    "[\"groups\",1,\"name\"]": {
+      "src": "Core: token bucket and the 429 path",
+      "text": "Coré: tokén buckét and thé 429 path"
+    },
+    "[\"groups\",2,\"name\"]": {
+      "src": "Redis: atomic counters",
+      "text": "Rédis: atomic countérs"
+    },
+    "[\"groups\",3,\"name\"]": {
+      "src": "Config & rollout",
+      "text": "Config & rollout"
+    },
+    "[\"groups\",4,\"name\"]": {
+      "src": "Behavior fixed by tests",
+      "text": "Béhavior fixéd by tésts"
+    },
+    "[\"groups\",0,\"tag\"]": {
+      "src": "Context · read first",
+      "text": "Contéxt · réad first"
+    },
+    "[\"groups\",1,\"tag\"]": {
+      "src": "Cause · read carefully",
+      "text": "Causé · réad caréfully"
+    },
+    "[\"groups\",2,\"tag\"]": {
+      "src": "One pattern · verify atomicity",
+      "text": "Oné pattérn · vérify atomicity"
+    },
+    "[\"groups\",3,\"tag\"]": {
+      "src": "Ops · deploy checklist",
+      "text": "Ops · déploy chécklist"
+    },
+    "[\"groups\",4,\"tag\"]": {
+      "src": "Tests · collapsed",
+      "text": "Tésts · collapséd"
+    },
+    "[\"groups\",0,\"why\"]": {
+      "src": "Fixes the scope decisions: token bucket over sliding window (cheaper, burst-friendly), fail-open when Redis is down (availability over strictness for a public API), health checks and webhooks stay outside the limiter.",
+      "text": "Fixés thé scopé décisions: tokén buckét ovér sliding window (chéapér, burst-friéndly), fail-opén whén Rédis is down (availability ovér strictnéss for a public API), héalth chécks and wébhooks stay outsidé thé limitér."
+    },
+    "[\"groups\",1,\"why\"]": {
+      "src": "The middleware is the decision point: refill math, key derivation (API key, IP fallback), and the throttled response. Two things worth checking by hand: the refill formula under burst, and that the 429 body reuses the shared error shape instead of inventing its own.",
+      "text": "Thé middléwaré is thé décision point: réfill math, kéy dérivation (API kéy, IP fallback), and thé throttléd résponsé. Two things worth chécking by hand: thé réfill formula undér burst, and that thé 429 body réusés thé sharéd érror shapé instéad of invénting its own."
+    },
+    "[\"groups\",2,\"why\"]": {
+      "src": "One new helper, one pattern to verify: the INCR+EXPIRE pair must be a single atomic script, and every key must carry a TTL — a keyless EXPIRE or a two-step counter reintroduces the race this exists to close.",
+      "text": "Oné néw hélpér, oné pattérn to vérify: thé INCR+EXPIRE pair must bé a singlé atomic script, and évéry kéy must carry a TTL — a kéyléss EXPIRE or a two-stép countér réintroducés thé racé this éxists to closé."
+    },
+    "[\"groups\",3,\"why\"]": {
+      "src": "The limiter ships dark: with RATE_LIMIT_RPM unset nothing changes. Turning it on is a config-only rollout, and turning it off again is deleting one env var.",
+      "text": "Thé limitér ships dark: with RATE_LIMIT_RPM unsét nothing changés. Turning it on is a config-only rollout, and turning it off again is déléting oné énv var."
+    },
+    "[\"groups\",4,\"why\"]": {
+      "src": "12 tests pin the refill math (including burst), both middleware outcomes, per-key isolation, the 429 shape with Retry-After, and the disabled-by-default behavior.",
+      "text": "12 tésts pin thé réfill math (including burst), both middléwaré outcomés, pér-kéy isolation, thé 429 shapé with Rétry-Aftér, and thé disabléd-by-défault béhavior."
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"role\"]": {
+      "src": "new file — scope decisions",
+      "text": "néw filé — scopé décisions"
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"role\"]": {
+      "src": "new file — the limiter",
+      "text": "néw filé — thé limitér"
+    },
+    "[\"files\",\"src/routes/api.ts\",\"role\"]": {
+      "src": "wires the middleware",
+      "text": "wirés thé middléwaré"
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"role\"]": {
+      "src": "429 in the shared shape",
+      "text": "429 in thé sharéd shapé"
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"role\"]": {
+      "src": "atomic take-token helper",
+      "text": "atomic také-tokén hélpér"
+    },
+    "[\"files\",\"src/config.ts\",\"role\"]": {
+      "src": "limits from env",
+      "text": "limits from énv"
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"role\"]": {
+      "src": "new file — 12 tests",
+      "text": "néw filé — 12 tésts"
+    },
+    "[\"files\",\"docs/rate-limiting.md\",\"why\"]": {
+      "src": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "text": "<b>Key decisions:</b> token bucket over sliding window (constant memory, burst-friendly); fail-open when Redis is unavailable — for a public API, availability wins over strict limiting; health checks and webhooks deliberately stay outside <code>/api/*</code> scope.",
+      "kept": true
+    },
+    "[\"files\",\"src/middleware/rateLimit.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "text": "<b>What happened:</b> the middleware derives the bucket key (API key, IP fallback), refills tokens from elapsed time, and either passes the request through with <code>X-RateLimit-Remaining</code> or throws a 429. <b>Review focus:</b> the refill formula caps at burst size — check the rounding; and the 429 goes through the shared <code>ApiError</code>, not a hand-rolled response.",
+      "kept": true
+    },
+    "[\"files\",\"src/routes/api.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "text": "<b>What happened:</b> the limiter is mounted on the <code>/api/*</code> router group, after auth (so the key is known) and before handlers. Health and webhook routes live outside the group and stay unthrottled.",
+      "kept": true
+    },
+    "[\"files\",\"src/middleware/errorHandler.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "text": "<b>What happened:</b> the shared error handler learns the 429 case: it keeps <code>Retry-After</code> set by the limiter and renders the standard <code>{ code, message }</code> body, so clients parse one error shape everywhere.",
+      "kept": true
+    },
+    "[\"files\",\"src/lib/redis.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "text": "<b>What happened:</b> <code>takeToken</code> runs INCR and EXPIRE as one Lua script — the counter and its TTL can never diverge, and concurrent requests cannot lose increments. <b>Review focus:</b> the script is the whole point; a JS-side two-step would silently reintroduce the race.",
+      "kept": true
+    },
+    "[\"files\",\"src/config.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "text": "<b>What happened:</b> <code>rateLimit</code> config block: <code>RATE_LIMIT_RPM</code> and <code>RATE_LIMIT_BURST</code>, both optional. Unset RPM yields <code>enabled: false</code> — the middleware becomes a no-op, which is also the rollback path.",
+      "kept": true
+    },
+    "[\"files\",\"test/rateLimit.test.ts\",\"why\"]": {
+      "src": "<b>What happened:</b> fake clock plus in-memory Redis stub; covers refill math (burst cap, partial refill), both middleware outcomes, per-key isolation (one client cannot drain another's bucket), the 429 shape with Retry-After, and the limiter staying off when RPM is unset.",
+      "text": "<b>What happénéd:</b> faké clock plus in-mémory Rédis stub; covérs réfill math (burst cap, partial réfill), both middléwaré outcomés, pér-kéy isolation (oné cliént cannot drain anothér's buckét), thé 429 shapé with Rétry-Aftér, and thé limitér staying off whén RPM is unsét."
+    },
+    "[\"edges\",0,2]": {
+      "src": "the /api/* group mounts the limiter after auth",
+      "text": "thé /api/* group mounts thé limitér aftér auth"
+    },
+    "[\"edges\",1,2]": {
+      "src": "bucket state lives in the atomic take-token counter",
+      "text": "buckét staté livés in thé atomic také-tokén countér"
+    },
+    "[\"edges\",2,2]": {
+      "src": "rpm and burst come from config, not constants",
+      "text": "rpm and burst comé from config, not constants"
+    },
+    "[\"edges\",3,2]": {
+      "src": "the 429 renders through the shared error shape",
+      "text": "thé 429 réndérs through thé sharéd érror shapé"
+    },
+    "[\"edges\",4,2]": {
+      "src": "pins refill math and both outcomes",
+      "text": "pins réfill math and both outcomés"
+    },
+    "[\"diagrams\",0,\"title\"]": {
+      "src": "Request path: before / after",
+      "text": "Réquést path: béforé / aftér"
+    },
+    "[\"diagrams\",1,\"title\"]": {
+      "src": "Where bucket state lives",
+      "text": "Whéré buckét staté livés"
+    },
+    "[\"diagrams\",0,\"caption\"]": {
+      "src": "Dashed outline is the path that went away. Requests used to go straight to the handler; now the bucket decides.",
+      "text": "Dashéd outliné is thé path that wént away. Réquésts uséd to go straight to thé handlér; now thé buckét décidés."
+    },
+    "[\"diagrams\",1,\"caption\"]": {
+      "src": "Counters are ephemeral Redis keys with a TTL; config is the only knob (filled — new).",
+      "text": "Countérs aré éphéméral Rédis kéys with a TTL; config is thé only knob (filléd — néw)."
+    },
+    "[\"storyboard\",\"title\"]": {
+      "src": "How a request is limited now",
+      "text": "How a réquést is limitéd now"
+    },
+    "[\"storyboard\",\"caption\"]": {
+      "src": "Every API call now spends a token from its key's bucket; an empty bucket answers 429 before the handler runs.",
+      "text": "Evéry API call now spénds a tokén from its kéy's buckét; an émpty buckét answérs 429 béforé thé handlér runs."
+    },
+    "[\"storyboard\",\"cards\",0,\"title\"]": {
+      "src": "API client",
+      "text": "API cliént"
+    },
+    "[\"storyboard\",\"cards\",1,\"title\"]": {
+      "src": "Rate limiter",
+      "text": "Raté limitér"
+    },
+    "[\"storyboard\",\"cards\",2,\"title\"]": {
+      "src": "Token bucket",
+      "text": "Tokén buckét"
+    },
+    "[\"storyboard\",\"cards\",3,\"title\"]": {
+      "src": "The endpoint",
+      "text": "Thé éndpoint"
+    },
+    "[\"storyboard\",\"cards\",4,\"title\"]": {
+      "src": "429 answer",
+      "text": "429 answér"
+    },
+    "[\"storyboard\",\"cards\",0,\"text\"]": {
+      "src": "Calls a public /api endpoint with its API key.",
+      "text": "Calls a public /api éndpoint with its API kéy."
+    },
+    "[\"storyboard\",\"cards\",1,\"text\"]": {
+      "src": "Takes one token from this key's bucket before the request goes on.",
+      "text": "Takés oné tokén from this kéy's buckét béforé thé réquést goés on."
+    },
+    "[\"storyboard\",\"cards\",2,\"text\"]": {
+      "src": "Counts what each key has left in Redis, refilled every minute.",
+      "text": "Counts what éach kéy has léft in Rédis, réfilléd évéry minuté."
+    },
+    "[\"storyboard\",\"cards\",3,\"text\"]": {
+      "src": "Does the work as before, only when a token was left.",
+      "text": "Doés thé work as béforé, only whén a tokén was léft."
+    },
+    "[\"storyboard\",\"cards\",4,\"text\"]": {
+      "src": "Tells the client to slow down and when to retry.",
+      "text": "Télls thé cliént to slow down and whén to rétry."
+    },
+    "[\"storyboard\",\"cards\",4,\"warning\"]": {
+      "src": "Fails open: if Redis is down every request passes unlimited.",
+      "text": "Fails opén: if Rédis is down évéry réquést passés unlimitéd."
+    },
+    "[\"storyboard\",\"arrows\",0,\"label\"]": {
+      "src": "each request",
+      "text": "éach réquést"
+    },
+    "[\"storyboard\",\"arrows\",1,\"label\"]": {
+      "src": "take a token",
+      "text": "také a tokén"
+    },
+    "[\"storyboard\",\"arrows\",2,\"label\"]": {
+      "src": "token left",
+      "text": "tokén léft"
+    },
+    "[\"storyboard\",\"arrows\",3,\"label\"]": {
+      "src": "bucket empty",
+      "text": "buckét émpty"
+    },
+    "[\"standards\",0,\"finding\"]": {
+      "src": "The 60-second window is a literal inside the middleware while every other limit comes from config. A second call site (e.g. a per-route override) would silently disagree with it.",
+      "text": "Thé 60-sécond window is a litéral insidé thé middléwaré whilé évéry othér limit comés from config. A sécond call sité (é.g. a pér-routé ovérridé) would siléntly disagréé with it."
+    },
+    "[\"standards\",1,\"finding\"]": {
+      "src": "takeToken returns the raw counter and the middleware derives tokens from it; an explicit { remaining, retryAfter } return would read better, but this matches the thin-helper style of src/lib.",
+      "text": "takéTokén réturns thé raw countér and thé middléwaré dérivés tokéns from it; an éxplicit { rémaining, rétryAftér } réturn would réad béttér, but this matchés thé thin-hélpér stylé of src/lib."
+    },
+    "[\"standards\",2,\"finding\"]": {
+      "src": "Project conventions hold: middleware pattern for cross-cutting concerns, shared ApiError shape, config-driven behavior with a safe default (off).",
+      "text": "Projéct convéntions hold: middléwaré pattérn for cross-cutting concérns, sharéd ApiError shapé, config-drivén béhavior with a safé défault (off)."
+    },
+    "[\"standards\",0,\"pattern\"]": {
+      "src": "config-first: all tunables live in src/config.ts",
+      "text": "config-first: all tunablés livé in src/config.ts"
+    },
+    "[\"tests\",\"summary\"]": {
+      "src": "12 tests in one new file. The bucket math and both middleware outcomes are pinned; what is NOT covered is concurrency against a real Redis and the fail-open path.",
+      "text": "12 tésts in oné néw filé. Thé buckét math and both middléwaré outcomés aré pinnéd; what is NOT covéréd is concurréncy against a réal Rédis and thé fail-opén path."
+    },
+    "[\"tests\",\"fixed\",0]": {
+      "src": "Refill math: partial refill over elapsed time, capped at RATE_LIMIT_BURST",
+      "text": "Réfill math: partial réfill ovér élapséd timé, cappéd at RATE_LIMIT_BURST"
+    },
+    "[\"tests\",\"fixed\",1]": {
+      "src": "Throttled request → 429 with Retry-After and the standard { code, message } body",
+      "text": "Throttléd réquést → 429 with Rétry-Aftér and thé standard { codé, méssagé } body"
+    },
+    "[\"tests\",\"fixed\",2]": {
+      "src": "Per-key isolation: one client cannot drain another client's bucket",
+      "text": "Pér-kéy isolation: oné cliént cannot drain anothér cliént's buckét"
+    },
+    "[\"tests\",\"fixed\",3]": {
+      "src": "IP fallback is used when no API key header is present",
+      "text": "IP fallback is uséd whén no API kéy héadér is présént"
+    },
+    "[\"tests\",\"fixed\",4]": {
+      "src": "RATE_LIMIT_RPM unset → middleware is a no-op (rollout/rollback path)",
+      "text": "RATE_LIMIT_RPM unsét → middléwaré is a no-op (rollout/rollback path)"
+    },
+    "[\"tests\",\"gaps\",0]": {
+      "src": "Concurrency against a real Redis (tests use an in-memory stub; the Lua atomicity itself is unverified)",
+      "text": "Concurréncy against a réal Rédis (tésts usé an in-mémory stub; thé Lua atomicity itsélf is unvérifiéd)"
+    },
+    "[\"tests\",\"gaps\",1]": {
+      "src": "Fail-open when Redis is down — the decision exists in docs, not in a test",
+      "text": "Fail-opén whén Rédis is down — thé décision éxists in docs, not in a tést"
+    },
+    "[\"tests\",\"gaps\",2]": {
+      "src": "Retry-After correctness across a window boundary (clock skew)",
+      "text": "Rétry-Aftér corréctnéss across a window boundary (clock skéw)"
+    },
+    "[\"ops\",\"env\",0,\"note\"]": {
+      "src": "requests per minute per key; unset = limiter off",
+      "text": "réquésts pér minuté pér kéy; unsét = limitér off"
+    },
+    "[\"ops\",\"env\",1,\"note\"]": {
+      "src": "bucket size; defaults to 10",
+      "text": "buckét sizé; défaults to 10"
+    },
+    "[\"ops\",\"deploy\",0]": {
+      "src": "Ships dark: deploy first, then set RATE_LIMIT_RPM to enable — rollback is deleting the var",
+      "text": "Ships dark: déploy first, thén sét RATE_LIMIT_RPM to énablé — rollback is déléting thé var"
+    },
+    "[\"ops\",\"deploy\",1]": {
+      "src": "Redis 6.2+ required (Lua script uses INCR/EXPIRE semantics verified there)",
+      "text": "Rédis 6.2+ réquiréd (Lua script usés INCR/EXPIRE sémantics vérifiéd théré)"
+    },
+    "[\"ops\",\"note\"]": {
+      "src": "No migrations — counters are ephemeral Redis keys with a TTL; nothing persistent changes shape.",
+      "text": "No migrations — countérs aré éphéméral Rédis kéys with a TTL; nothing pérsistént changés shapé."
+    },
+    "[\"blastRadius\",0,\"why\"]": {
+      "src": "Lives outside /api/* and stays unthrottled — verify that is intended, or a noisy webhook sender can still exhaust the service.",
+      "text": "Livés outsidé /api/* and stays unthrottléd — vérify that is inténdéd, or a noisy wébhook séndér can still éxhaust thé sérvicé."
+    },
+    "[\"blastRadius\",1,\"why\"]": {
+      "src": "The proxy already has a coarse limit_req zone; two layers can double-throttle bursts near the limit.",
+      "text": "Thé proxy alréady has a coarsé limit_réq zoné; two layérs can doublé-throttlé bursts néar thé limit."
+    },
+    "[\"blastRadius\",2,\"why\"]": {
+      "src": "Runs before the limiter, so unauthenticated floods hit auth (and its DB lookups) unthrottled — the limiter only protects what is behind it.",
+      "text": "Runs béforé thé limitér, so unauthénticatéd floods hit auth (and its DB lookups) unthrottléd — thé limitér only protécts what is béhind it."
+    },
+    "[\"diagrams\",0,\"mermaid\",2]": {
+      "src": "Request to /api/*",
+      "text": "Réquést to /api/*"
+    },
+    "[\"diagrams\",0,\"mermaid\",4]": {
+      "src": "Auth",
+      "text": "Auth"
+    },
+    "[\"diagrams\",0,\"mermaid\",7]": {
+      "src": "(before) straight to handler",
+      "text": "(béforé) straight to handlér"
+    },
+    "[\"diagrams\",0,\"mermaid\",10]": {
+      "src": "Handler",
+      "text": "Handlér"
+    },
+    "[\"diagrams\",0,\"mermaid\",13]": {
+      "src": "Tokens left<br/>in the bucket?",
+      "text": "Tokéns léft<br/>in thé buckét?"
+    },
+    "[\"diagrams\",0,\"mermaid\",16]": {
+      "src": "yes",
+      "text": "yés"
+    },
+    "[\"diagrams\",0,\"mermaid\",19]": {
+      "src": "no",
+      "text": "no"
+    },
+    "[\"diagrams\",0,\"mermaid\",21]": {
+      "src": "429 Too Many Requests<br/>Retry-After + standard error body",
+      "text": "429 Too Many Réquésts<br/>Rétry-Aftér + standard érror body"
+    },
+    "[\"diagrams\",1,\"mermaid\",2]": {
+      "src": "Redis",
+      "text": "Rédis"
+    },
+    "[\"diagrams\",1,\"mermaid\",5]": {
+      "src": "rl:{key}:{window} counters<br/>INCR + EXPIRE, one Lua script",
+      "text": "rl:{kéy}:{window} countérs<br/>INCR + EXPIRE, oné Lua script"
+    },
+    "[\"diagrams\",1,\"mermaid\",9]": {
+      "src": "routes /api/*",
+      "text": "routés /api/*"
+    },
+    "[\"diagrams\",1,\"mermaid\",11]": {
+      "src": "rateLimit middleware",
+      "text": "ratéLimit middléwaré"
+    },
+    "[\"diagrams\",1,\"mermaid\",14]": {
+      "src": "take token",
+      "text": "také tokén"
+    },
+    "[\"diagrams\",1,\"mermaid\",17]": {
+      "src": "config: RATE_LIMIT_RPM / BURST<br/>unset → limiter off",
+      "text": "config: RATE_LIMIT_RPM / BURST<br/>unsét → limitér off"
+    },
+    "[\"diagrams\",1,\"mermaid\",20]": {
+      "src": "429 via shared shape",
+      "text": "429 via sharéd shapé"
+    },
+    "[\"diagrams\",1,\"mermaid\",22]": {
+      "src": "errorHandler",
+      "text": "érrorHandlér"
+    }
+  },
+  "ui": {
+    "titlePrefix": "Changé map: ",
+    "statFiles": "filés ({0} mod. + {1} néw)",
+    "statLines": "linés",
+    "statGroups": "causé groups",
+    "statAttention": "filés nééd caréful réading",
+    "statEnv": "énv changés",
+    "vShort.careful": "{0} to réad",
+    "vShort.story": "{0} on storyboard",
+    "vShort.std": "{0} standards",
+    "vShort.gaps": "{0} untéstéd",
+    "vShort.stories": "{0} storiés",
+    "ctxCopyFull": "Copy full path",
+    "ctxCopyRel": "Copy path",
+    "ctxOpen": "Opén in éditor",
+    "ctxOpenNeedsLive": "Opéning a filé nééds thé whydiff app, or thé map sérvéd with whydiff sérvé.",
+    "ctxOpenDeleted": "This changé délétés thé filé: théré is nothing to opén.",
+    "ctxCopied": "Copiéd {0}",
+    "ctxCopyFailed": "Could not copy: thé browsér réfuséd thé clipboard",
+    "ctxOpening": "Opéning {0}",
+    "ctxOpenFailed": "Could not opén thé filé",
+    "refVs": "vs {0}",
+    "refDirty": "uncommittéd",
+    "refDirtyTitle": "Thé working tréé: changés not committéd yét",
+    "vTitle": "Chéck",
+    "navResize": "Résizé thé filé list",
+    "helpShort": "Hélp",
+    "sbWideShort": "Widér",
+    "sbNarrowShort": "Narrow sidé bar",
+    "sbExpand": "Show namés bésidé icons",
+    "sbCollapse": "Narrow sidé bar",
+    "vCareful": "{0} filés to réad caréfully",
+    "vCareful#one": "{0} filé to réad caréfully",
+    "vStory": "{0} probléms on thé storyboard",
+    "vStory#one": "{0} problém on thé storyboard",
+    "vStd": "{0} standards warnings",
+    "vStd#one": "{0} standards warning",
+    "vGaps": "{0} casés without tésts",
+    "vGaps#one": "{0} casé without a tést",
+    "vStories": "{0} usér storiés not délivéréd",
+    "vStories#one": "{0} usér story not délivéréd",
+    "consistency": "Manifést éntriés missing a déscription on thé map: ",
+    "tabs.story": "Summary",
+    "tabs.tasks": "Réviéw",
+    "tabs.stories": "Usér storiés",
+    "tabs.diagrams": "Diagrams",
+    "tabs.standards": "Standards",
+    "tabs.tests": "Tésts",
+    "tabs.ops": "Ops & risks",
+    "tabs.files": "Filés",
+    "tasksHint": "What is still unséttléd about this changé: work you agrééd to, plans you turnéd down, quéstions nobody has answéréd, and probléms thé map found that nobody has décidéd about. Nothing héré runs on its own.",
+    "reviewOpen": "Réviéw",
+    "reviewBack": "Réport",
+    "reviewTitle": "Evérything still unséttléd about this changé",
+    "reviewOpenTitle": "Léavé thé réport and opén thé réviéw: agrééd work, turnéd-down plans, opén quéstions, undécidéd findings",
+    "tasksDone": "Alréady décidéd ({0})",
+    "tasksBlocking": "blocking {0}",
+    "tasksNothingBlocking": "nothing blocking",
+    "tasksCount.proposed": "proposéd {0}",
+    "tasksCount.done": "doné {0}",
+    "tasksCount.verified": "vérifiéd {0}",
+    "tasksCount.declined": "déclinéd {0}",
+    "tasksEmpty": "Nothing has béén askéd or agrééd on this map yét.",
+    "tasksOpenThread": "opén thé thréad",
+    "tasksDecline": "décliné",
+    "tasksReopen": "réopén",
+    "tasksDeclineWhy": "why not?",
+    "tasksDeclineDo": "décliné",
+    "tasksDecided": "décidéd {0}/{1}",
+    "tasksUndecided": "Not décidéd yét",
+    "tasksUndecidedWhy": "probléms thé map réportéd that nobody has answéréd, agrééd or wavéd off. Opén oné and ask for options.",
+    "tasksWork": "Do it in a worktréé",
+    "tasksWorking": "working in a worktréé…",
+    "tasksWorkOff": "Start thé sérvér with --work to lét a task bé workéd héré",
+    "tasksWorkEmpty": "Thé run producéd no changés — thé task is opén again.",
+    "tasksWorkFailed": "Could not work this task",
+    "tasksPatch": "{0} filés changéd — thé patch is not in your tréé yét",
+    "tasksPatch#one": "{0} filé changéd — thé patch is not in your tréé yét",
+    "tasksApply": "Apply to thé working tréé",
+    "tasksApplied": "This patch is in your working tréé",
+    "tasksApplyFailed": "Could not apply",
+    "tasksMovedOn": "Thé tréé changéd sincé this was workéd, so thé patch no longér fits.",
+    "tasksRerun": "Ré-run to rébasé",
+    "tasksAlreadyApplied": "This patch is alréady in your working tréé.",
+    "tasksShowPatch": "show thé patch",
+    "tasksHidePatch": "hidé thé patch",
+    "tasksCopy": "Copy thé quéué as a prompt",
+    "tasksCopied": "copiéd — pasté it into your Claudé Codé séssion",
+    "tasksCopyNothing": "nothing agrééd to copy yét",
+    "storyStatus.delivered": "délivéréd",
+    "storyStatus.partial": "partial",
+    "storyStatus.broken": "brokén",
+    "storyStatus.regressed": "régrésséd",
+    "storyStatusHint.delivered": "Thé changé délivérs this story — thé béhaviour works as déscribéd.",
+    "storyStatusHint.partial": "Partly délivéréd: somé of this story works, somé of it doés not yét.",
+    "storyStatusHint.broken": "Not délivéréd: thé codé doés not do what thé story déscribés.",
+    "storyStatusHint.regressed": "A régréssion — this uséd to work, and this changé bréaks it. Thé worst casé.",
+    "storyCovered": "tést pins this down",
+    "storyUncovered": "no tést",
+    "storiesNone": "No outsidé-visiblé béhavior changéd by this diff",
+    "generate": "Génératé",
+    "generating": "Générating…",
+    "generateFailed": "Génération failéd",
+    "generateStatic": "Not in this éxport — ré-run whydiff with a full réport to includé it.",
+    "blastLazy": "Not génératéd yét — comés with thé Standards pass.",
+    "lazy.story.title": "Thé summary is not writtén yét",
+    "lazy.story.act": "Writé thé summary",
+    "lazy.story.what": "Thé changé told as a causal chain: what it doés and why, stép by stép, in plain languagé.",
+    "lazy.stories.title": "Usér storiés aré not built yét",
+    "lazy.stories.act": "Build usér storiés",
+    "lazy.stories.what": "What changéd for éach pérson or systém that usés this codé, with a vérdict on whéthér thé codé délivérs it.",
+    "lazy.standards.title": "Standards aré not chéckéd yét",
+    "lazy.standards.act": "Chéck standards",
+    "lazy.standards.what": "Thé changé chéckéd against this projéct’s own convéntions, plus thé codé outsidé thé diff that dépénds on it.",
+    "lazy.tests.title": "Tésts aré not analyséd yét",
+    "lazy.tests.act": "Analysé tésts",
+    "lazy.tests.what": "What thé tésts now pin down and, moré uséfully, what this changé léavés uncovéréd.",
+    "lazyCost": "About a minuté, oné moré analysis pass.",
+    "lazyStaticTitle": "{0}: not in this éxport",
+    "lazyStaticHow": "Run /whydiff with a full réport, or opén this map in thé whydiff app, which can build it.",
+    "storyboardTitle": "How it works now",
+    "sbTag.added": "néw",
+    "sbTag.changed": "changéd",
+    "sbTag.removed": "rémovéd",
+    "sev.warn": "⚠ Important",
+    "sev.info": "Noté",
+    "sev.ok": "✓ Holds",
+    "rule": "rulé",
+    "lgWarn": "a problém to look at",
+    "lgClick": "Click a card to opén its codé.",
+    "lgNodes": "Drawn only whéré a flow changéd. Click a nodé to opén its filé.",
+    "sbLegend": "Cards aré thé parts of thé story; a tag says what this changé did to éach. ⚠ marks a problém to look at. Click a card to opén its codé.",
+    "diagramsHint": "A nodé is markéd thé way a diff liné is: addéd takés thé fill, rémovéd thé dashéd outliné, changéd a héaviér édgé. Diagrams éxist only whéré a control or data flow changéd. Nodés tiéd to a changéd filé aré clickablé — détails opén in thé inspéctor.",
+    "diagramsEmpty": "No diagrams: this changé altéréd no control or data flow, so théré is nothing to draw. Séé thé Codé map for thé filés it touchéd.",
+    "fixedTitle": "Fixéd by tésts",
+    "gapsTitle": "Not covéréd",
+    "envTitle": "Env vars",
+    "migrTitle": "Migrations",
+    "deployTitle": "Déploy",
+    "envNone": "No énv changés",
+    "migrNone": "No migrations",
+    "envStatus.added": "addéd",
+    "envStatus.removed": "rémovéd",
+    "envStatus.changed": "changéd",
+    "blastTitle": "Blast radius — dépénds on thé changé but is not in thé diff",
+    "blastHint": "Thésé filés did not changé; look héré if sométhing goés wrong.",
+    "edgesToggle": "show all links",
+    "filesHint": "hovér or séléct a filé to highlight its links · chévron collapsés a group",
+    "groupHint": "{0} filés",
+    "groupHint#one": "{0} filé",
+    "manifestSummary": "All diff filés: {0} of {0} on thé map",
+    "manifestSummary#one": "All diff filés: {0} of 1 on thé map",
+    "newMark": "· néw",
+    "fileStatus.added": "Addéd",
+    "fileStatus.modified": "Modifiéd",
+    "fileStatus.deleted": "Délétéd",
+    "fileStatus.renamed": "Rénaméd",
+    "renamedFrom": "from {0}",
+    "relsTitle": "Links",
+    "back": "Back",
+    "openFull": "Opén full filé",
+    "fragment": "fragmént",
+    "close": "Closé",
+    "edgeMore": "moré",
+    "edgeLess": "léss",
+    "asideHide": "Collapsé panél — fréé up réading width",
+    "asideShow": "Ovérviéw",
+    "jumpToGroup": "Jump to this group on thé Filés tab",
+    "jumpToFile": "Jump to this filé on thé Codé map",
+    "viewChange": "viéw",
+    "viewChangeTitle": "Show thé changé with its éxplanation",
+    "callGraphTab": "Call graph",
+    "callGraphEmpty": "This changé has no trackéd connéctions bétwéén filés.",
+    "fold": "Collapsé/éxpand: {0}",
+    "overviewTag": "Ovérviéw",
+    "filesListTab": "Filés list",
+    "overviewTitle": "How to réad this map",
+    "overviewBody": "Thé <b>Logic</b> tab réads top to bottom: éach block éxists <i>bécausé of</i> thé prévious oné. Click any filé on any tab — détails and codé appéar in thé inspéctor. Groups aré réviéwér rolés:",
+    "helpLink": "how to réad this map",
+    "scopeTitle": "Highlight only \"{0}\" filés on thé Filés tab",
+    "dgFullscreen": "Fullscréén (Esc to éxit)",
+    "dgNewWindow": "Opén in a néw window",
+    "completeness": "Compléténéss: {0} of {0} diff filés déscribéd (Filés tab).",
+    "completeness#one": "Compléténéss: {0} of 1 diff filés déscribéd (Filés tab).",
+    "roles.read": "réad caréfully",
+    "roles.verify-pattern": "vérify oné pattérn and list compléténéss",
+    "roles.context": "contéxt, réad first",
+    "roles.ops": "déploy chécklist",
+    "roles.spec": "spécification on démand",
+    "roles.plumbing": "méchanics",
+    "askTitle": "Ask about this",
+    "askBadge": "ask",
+    "askAbout": "Ask a quéstion about this",
+    "askOpenThread": "{0} notés héré — opén thé thréad",
+    "askOpenThread#one": "{0} noté héré — opén thé thréad",
+    "askPlaceholder": "What do you want to know about thé séléctéd part?",
+    "askHint": "Entér to sénd, Shift+Entér for a néwliné · answérs aré savéd néxt to thé map",
+    "askSend": "Ask",
+    "askThinking": "asking Claudé…",
+    "askFailed": "Could not answér",
+    "askAboutSelection": "Ask about this téxt",
+    "askAboutDiagram": "Ask about this wholé diagram (click a block, or drag a région, for part of it)",
+    "dgBadgeChat": "A discussion is pinnéd héré — opén it",
+    "dgBadgeNote": "A noté is pinnéd héré — opén it",
+    "dgRegionArea": "séléctéd aréa",
+    "printQuestionsTitle": "Quéstions",
+    "printNoteLabel": "Noté",
+    "printQLink": "quéstion",
+    "printBtn": "PDF",
+    "printTitle": "Export this tab as a PDF",
+    "pdfAppOnly": "PDF éxport — notés as réal PDF comménts — is in thé désktop app",
+    "pdfPopMsg": "Export to PDF, with your notés as réal clickablé PDF comménts, livés in thé whydiff désktop app.",
+    "getApp": "Download thé désktop app",
+    "allReleases": "All vérsions",
+    "dgBrokenMsg": "This diagram couldn't bé drawn — thé génératéd diagram sourcé is invalid.",
+    "dgBrokenSource": "Show diagram sourcé",
+    "dgBrokenCopy": "Copy sourcé",
+    "dgBrokenRegen": "Régénératé diagrams",
+    "dgRegenRunning": "Régénérating…",
+    "copied": "Copiéd",
+    "askSelected": "Ask about thésé blocks",
+    "askClear": "cléar",
+    "askPickedN": "{0} blocks séléctéd",
+    "askPickedN#one": "{0} block séléctéd",
+    "askInspector": "◧ filé",
+    "askShowInspector": "Hand thé column back to thé filé inspéctor",
+    "askTrace": "{0} stéps — show what it did",
+    "askTrace#one": "{0} stép — show what it did",
+    "askWorking": "working… {0} stéps",
+    "askWorking#one": "working… {0} stép",
+    "askLostAnchor": "its placé in thé réport is goné",
+    "staleTag": "stalé",
+    "staleWhy": "thé réport was régénératéd and this placé is goné — thé discussion is képt",
+    "askOnThisTab": "{0} notés on this tab",
+    "askOnThisTab#one": "{0} noté on this tab",
+    "modeAsk": "Ask",
+    "modeInstruct": "Instruct",
+    "modePropose": "Options",
+    "modeNote": "Noté",
+    "modeNoteTitle": "Pin a noté on this placé — for thé réviéw, no modél involvéd",
+    "notePlaceholder": "A noté to pin héré…",
+    "noteHint": "Entér to pin · a rémark savéd on this placé, no modél",
+    "noteSend": "Add noté",
+    "noteFailed": "Could not savé thé noté",
+    "modeAskTitle": "Ask a quéstion about this placé",
+    "modeInstructTitle": "Say what should changé héré — Claudé plans it, nothing is éditéd",
+    "modeProposeTitle": "Ask for ways to déal with this finding — two or thréé, différing in kind",
+    "modeProposeOff": "Options aré only offéréd for a problém thé map found: a standards finding, a tést gap, or a story that is not délivéréd",
+    "proposeHint": "thé finding itsélf is thé quéstion — nothing to typé",
+    "proposeAsked": "Options for this finding",
+    "proposeSend": "Offér options",
+    "proposeThinking": "wéighing options…",
+    "proposeFailed": "Could not offér options",
+    "variantKind.local": "point fix",
+    "variantKind.root": "at thé root",
+    "variantKind.document": "pin it instéad",
+    "variantCost": "cost",
+    "variantRisk": "risk",
+    "variantBlast": "réachés",
+    "variantChoose": "Choosé this",
+    "proposeNoFix": "No fix néédéd",
+    "instructPlaceholder": "What should changé héré?",
+    "instructHint": "Entér to sénd · a plan you apprové — nothing is éditéd",
+    "instructSend": "Plan it",
+    "instructThinking": "planning…",
+    "instructFailed": "Could not plan this",
+    "planSpec": "What will changé",
+    "planAcceptance": "Provéd doné by",
+    "planFiles": "Filés",
+    "planRisks": "Could bréak",
+    "planQuestions": "Nééds an answér first",
+    "planAgree": "Agréé — opén thé task",
+    "planNotNow": "Not now",
+    "makeTask": "Maké this a task",
+    "taskCreate": "Opén thé task",
+    "taskCancel": "cancél",
+    "taskSpecLabel": "What must changé",
+    "taskSpecHint": "what must changé héré?",
+    "taskAccLabel": "Provéd doné by",
+    "accKind.manual": "thé réviéwér chécks it",
+    "accKind.test": "a tést",
+    "accKind.story": "a usér story flips to délivéréd",
+    "accKind.finding": "a finding disappéars",
+    "accHint.manual": "what thé réviéwér must chéck",
+    "accHint.test": "thé tést namé",
+    "accHint.story": "thé story kéy, é.g. story:0",
+    "accHint.finding": "thé finding kéy, é.g. finding:1",
+    "planDeclined": "Plan not takén up.",
+    "taskState.proposed": "proposéd",
+    "taskState.open": "to do",
+    "taskState.in_progress": "in progréss",
+    "taskState.done": "doné",
+    "taskState.verified": "vérifiéd",
+    "taskState.declined": "déclinéd",
+    "taskOpened": "task",
+    "taskNothingRuns": "nothing runs on its own — thé work happéns in your Claudé Codé séssion",
+    "acc.test": "tést {0}",
+    "acc.story": "story {0} bécomés délivéréd",
+    "acc.finding": "finding {0} disappéars",
+    "acc.manual": "{0}",
+    "keyMove": "mové",
+    "keyFile": "filé",
+    "keySeen": "mark réad",
+    "keyAll": "all kéys",
+    "keyMoveLong": "Stép through this tab",
+    "keyFileLong": "Néxt / prévious filé",
+    "keySeenLong": "Mark thé opén filé réad",
+    "keyThread": "Jump to thé first quéstion",
+    "keyFocus": "Focus modé — hidé both rails",
+    "keyTopBottom": "Top / bottom",
+    "keyTab": "Switch tab",
+    "keyPalette": "Néxt palétté",
+    "keyApprove": "Mark évéry filé réad",
+    "keySheet": "This shéét",
+    "keyClose": "Closé",
+    "seenYes": "réad",
+    "seenNo": "mark réad",
+    "seenTitle": "Mark this filé réad; it survivés a réload",
+    "readProgress": "{0} of {1} filés réad",
+    "groupProgress": "{0}/{1} réad",
+    "groupMarkRead": "Mark all filés in this group réad",
+    "groupMarkUnread": "Mark all filés in this group unréad",
+    "groupFocus": "Focus this group — hidé thé rést (Esc to éxit)",
+    "setPalette": "Palétté",
+    "setDiff": "Diff colours",
+    "langBtn": "Languagé",
+    "langHead": "Réport languagé",
+    "langOriginal": "original",
+    "langTranslation": "translation",
+    "langTranslateTo": "Translaté to",
+    "langTranslate": "Translaté",
+    "langUpdate": "Updaté",
+    "langTranslating": "Translating…",
+    "langEstimate": "{0} strings, about {1}k tokéns on Sonnét. Nothing runs until you click Translaté.",
+    "langStale": "{0} strings aré néw sincé this translation and show in thé original.",
+    "langStale#one": "{0} string is néw sincé this translation and shows in thé original.",
+    "langProgress": "Translating: {0} of {1} batchés",
+    "langUpToDate": "This translation is complété.",
+    "langFailed": "Translation failéd",
+    "langNeedsLive": "Translating nééds thé whydiff app, or thé map sérvéd with whydiff sérvé. Translations madé théré travél insidé this filé.",
+    "diffPal.quiet": "oné hué",
+    "diffPal.safe": "colourblind-safé",
+    "diffPal.classic": "classic"
+  }
+}

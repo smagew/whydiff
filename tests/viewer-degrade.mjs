@@ -3,7 +3,7 @@
 // "undefined" or "[object Object]" anywhere in the viewer. Seen in a real run: groups
 // with only { id, files } rendered "undefined" as every group heading in the Files
 // overview, and ops.migrations as { name, note } objects rendered "[object Object]".
-// merge.mjs now refuses / normalises those, but a map saved by an older run still
+// `whydiff merge` now refuses / normalises those, but a map saved by an older run still
 // opens in the viewer (assemble only warns), so the viewer must degrade on its own.
 // Walks every tab and every Files mode, and opens a group's drill-down.
 
@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const rm = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-map.json'), 'utf8'))
@@ -21,7 +22,7 @@ for (const g of rm.groups) { delete g.name; delete g.role; delete g.tag; delete 
 rm.ops = { ...(rm.ops || {}), migrations: [{ name: '0806_add_flag', note: 'adds a nullable column' }], deploy: [{ step: 'run migrate' }] }
 const work = mkdtempSync(join(tmpdir(), 'whydiff-degrade-'))
 writeFileSync(join(work, 'review-map.json'), JSON.stringify(rm))
-execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, 'review-map.json'), '--out', join(work, 'map.html')], { stdio: 'ignore' })
+assemble([join(work, 'review-map.json'), '--out', join(work, 'map.html')], { stdio: 'ignore' })
 
 let failures = 0
 const fail = (msg) => { console.error(`FAIL: ${msg}`); failures++ }

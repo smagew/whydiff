@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { KINDS } from '../scripts/build-icons.mjs'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 let failures = 0
@@ -40,7 +41,7 @@ for (const f of Object.values(base.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-sb-'))
 const build = (map, name) => {
   writeFileSync(join(work, `${name}.json`), JSON.stringify(map))
-  execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, `${name}.json`), '--out', join(work, `${name}.html`)], { stdio: 'ignore' })
+  assemble([join(work, `${name}.json`), '--out', join(work, `${name}.html`)], { stdio: 'ignore' })
   return pathToFileURL(join(work, `${name}.html`)).href
 }
 const sb = base.storyboard

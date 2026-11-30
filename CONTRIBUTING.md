@@ -24,8 +24,8 @@ Installing from a marketplace copies the plugin into `~/.claude/plugins/cache/�
 `--plugin-dir`, which overrides an installed copy of the same plugin for that session:
 
 ```bash
-make check              # contract + viewer + manifest + version checks, no LLM (~20s)
-make coverage           # the suite under c8 + the scripts/ coverage floor
+make check              # go vet + go test, the example, the version guard, npm test, no LLM
+make go-build           # build bin/whydiff-local, which the plugin launcher prefers
 make preview            # assemble the reference example and open it
 make fixtures           # list the fixture projects
 make run-synthetic      # build a fixture and open Claude there with THIS working tree
@@ -37,13 +37,16 @@ make report-synthetic   # per-phase timing of the last run there
 Inside that session: `/whydiff HEAD~1..HEAD`. Skill edits apply immediately; after
 editing `agents/` or `hooks/`, run `/reload-plugins`.
 
-Prerequisites: `npm install` (mermaid + highlight.js for the assembler) and
-`npx playwright install chromium` (for `npm test`).
+Prerequisites: Go (the version in `go.mod`); Node 20+ with `npm ci` (mermaid and highlight.js,
+which `make bundles` copies for the binary to embed, and Playwright for the viewer tests —
+`npx playwright install chromium`). For the desktop app: `(cd app && npm ci)` and
+`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`; the PDF test also wants Google
+Chrome installed.
 
 **Fixtures** (`tests/fixtures/fixtures.json`) are real diffs from open-source repos,
 pinned by SHA and fetched with `--depth 2`, so the diff to analyse is always
 `HEAD~1..HEAD`. Their recorded GitHub stats are cross-checked against our own
-manifest, so a fixture doubles as a test of `manifest.mjs`:
+manifest, so a fixture doubles as a test of `whydiff manifest`:
 
 | fixture | diff | what it exercises |
 |---|---|---|
@@ -61,28 +64,30 @@ and `big` pull ~150–200 MB each, because those repos are large even at depth 2
 ```
 skills/                      # /whydiff (the pipeline) and /whydiff-work (the queue)
 agents/                      # the analysis passes: 2 core, 4 optional
-scripts/                     # the deterministic layer: gather → merge → validate → assemble,
-                             #   plus serve.mjs (the live map) and review.mjs (the journal)
+bin/whydiff                  # the launcher the plugin calls: runs the binary of this version
+cmd/whydiff, internal/       # the deterministic layer in Go: gather → merge → validate → assemble,
+                             #   plus serve (the live map), review (the journal), approve (the hook)
 templates/viewer.html        # the whole viewer in one file (+ viewer-logic.mjs, inlined at assemble)
 schema/review-map.schema.json# the generator↔viewer contract — everything a map can carry
 examples/rate-limit/         # a hand-authored reference map
-tests/                       # unit + Playwright; `npm test` runs them all
-app/                         # the desktop host (Electron) — see app/README.md
+tests/                       # the viewer's Playwright suites; `npm test` runs them (Go tests: go test ./...)
+app/                         # the desktop app (Wails v2) — see docs/desktop-app.md
 ```
 
-[`CLAUDE.md`](CLAUDE.md) describes each piece and the conventions the tests enforce;
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md) describes each piece and the conventions the tests enforce;
 [`.claude/rules/gotchas.md`](.claude/rules/gotchas.md) lists the surprises that have
 cost real time in each area.
 
 ## Making the change
 
 1. Branch from `main`, named by intent: `feat/…`, `fix/…`, `chore/…`.
-2. Make it work, and keep it inside the conventions in [`CLAUDE.md`](CLAUDE.md) —
+2. Make it work, and keep it inside the conventions in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) —
    especially the design-system rules the tests enforce.
-3. `make check` must pass (contract validation, the version guard, and the unit +
-   Playwright suites). Add or update tests when you change behaviour.
+3. `make check` must pass (go vet + go test with the golden files, contract validation,
+   the version guard, and the Playwright suites). A deliberate output change refreshes the
+   goldens with `WHYDIFF_UPDATE_GOLDEN=1 go test ./...` — read their diff before committing. Add or update tests when you change behaviour.
 4. Add a `CHANGELOG.md` entry and, if your change ships (touches `templates/`,
-   `agents/`, `skills/`, `schema/`, `hooks/`, `scripts/`), bump the version in the
+   `agents/`, `skills/`, `schema/`, `hooks/`, `bin/`, the Go sources), bump the version in the
    same PR with `make bump BUMP=<patch|minor|major>`. The `version-guard` check
    enforces this — a shipped change with no bump reaches no installed user.
 5. Update the README or docs if the change is user-facing.

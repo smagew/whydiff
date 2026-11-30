@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -102,7 +103,7 @@ for (const item of rm.story) if (item.link) { item.link = C } else {
 for (const d of rm.diagrams || []) d.caption = C
 const jsonPath = join(work, 'm.json'); const htmlPath = join(work, 'm.html')
 writeFileSync(jsonPath, JSON.stringify(rm))
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'inherit' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'inherit' })
 
 // A diagram's colour must arrive from the tokens, not from the map: mermaid
 // compiles a classDef into an inline !important style that no stylesheet can
@@ -127,12 +128,12 @@ if (!mermaidBlocks.some(b => /:::(added|removed|changed)/.test(b))) {
     + '\n    style A fill:#ff0000,stroke:#00ff00'
   const lp = join(work, 'legacy.json'); const lh = join(work, 'legacy.html')
   writeFileSync(lp, JSON.stringify(legacy))
-  execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), lp, '--out', lh], { stdio: 'pipe' })
+  assemble([lp, '--out', lh], { stdio: 'pipe' })
   const lb = [...readFileSync(lh, 'utf8').matchAll(/<pre class="mermaid">([\s\S]*?)<\/pre>/g)].map(m => m[1])
   for (const b of lb) {
-    if (/\bclassDef\b|#[0-9a-fA-F]{3,8}\b/.test(b)) fail('assemble.mjs let a legacy diagram colour through')
+    if (/\bclassDef\b|#[0-9a-fA-F]{3,8}\b/.test(b)) fail('the assembler let a legacy diagram colour through')
   }
-  if (!lb.some(b => /:::added/.test(b))) fail('assemble.mjs stripped the class markers along with the colour')
+  if (!lb.some(b => /:::added/.test(b))) fail('the assembler stripped the class markers along with the colour')
 }
 
 const lum = (rgb) => {

@@ -4,7 +4,7 @@
 // exact %: it must actually ADVANCE while the pass reads, jump up when the pass starts
 // writing its answer (the server's `writing` phase), and complete on done. This checks
 // the client model directly — no `claude`, no server — by driving startGenProgress and
-// reading the bar width. The read→write wiring itself is exercised by serve.mjs.
+// reading the bar width. The read→write wiring itself is exercised by tests/serve.mjs.
 
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fail = (m) => { console.error(`FAIL: ${m}`); process.exit(1) }
@@ -22,7 +23,7 @@ for (const f of Object.values(rm.files)) delete f.embedFull
 const work = mkdtempSync(join(tmpdir(), 'whydiff-genprog-'))
 const jsonPath = join(work, 'review-map.json'), htmlPath = join(work, 'review-map.html')
 writeFileSync(jsonPath, JSON.stringify(rm))
-execFileSync('node', [join(root, 'scripts', 'assemble.mjs'), jsonPath, '--out', htmlPath], { stdio: 'inherit' })
+assemble([jsonPath, '--out', htmlPath], { stdio: 'inherit' })
 
 const browser = await chromium.launch()
 const page = await browser.newPage()

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Deterministic grader for a whydiff review map: does the map get the MEANING of
-// a known diff right — not merely its shape (validate.mjs owns the shape).
+// a known diff right — not merely its shape (`whydiff validate` owns the shape).
 //
 //   node evals/_lib/grade.mjs <review-map.json> <expect.json> [--repo <dir>] [--min <0..1>]
 //

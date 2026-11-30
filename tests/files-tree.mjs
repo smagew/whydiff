@@ -18,6 +18,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assemble } from './whydiff-bin.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const base = JSON.parse(readFileSync(join(root, 'examples', 'rate-limit', 'review-map.json'), 'utf8'))
@@ -42,7 +43,7 @@ rm.files[LONG].frag = Array.from({ length: 260 }, (_, i) => ['add', `const line$
 const work = mkdtempSync(join(tmpdir(), 'whydiff-tree-'))
 const build = (map, name) => {
   writeFileSync(join(work, `${name}.json`), JSON.stringify(map))
-  execFileSync(process.execPath, [join(root, 'scripts', 'assemble.mjs'), join(work, `${name}.json`), '--out', join(work, `${name}.html`)], { stdio: 'ignore' })
+  assemble([join(work, `${name}.json`), '--out', join(work, `${name}.html`)], { stdio: 'ignore' })
   return pathToFileURL(join(work, `${name}.html`)).href
 }
 const bigUrl = build(rm, 'big')

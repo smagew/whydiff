@@ -1,0 +1,7 @@
+{
+ "status": 1,
+ "crash": true,
+ "stdout": "",
+ "stderr": "EISDIR: illegal operation on a directory, read\n",
+ "html": false
+}
