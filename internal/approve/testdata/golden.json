@@ -1286,7 +1286,7 @@
   {
    "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"node /plugin/scripts/gather.mjs\"},\"cwd\":\"/repo\"}",
    "code": 0,
-   "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"whydiff: read-only pipeline / diff inspection\"}}"
+   "stdout": ""
   },
   {
    "stdin": "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"rm -rf /\"},\"cwd\":\"/repo\"}",

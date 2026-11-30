@@ -1484,8 +1484,12 @@
        fit that page (width when wide, height when tall) by its (re-fitted) viewBox, centred.
        Standard print fragmentation: break-before per diagram + fit-to-one-page so a tall one
        is never split mid-node. */
-    #pane-diagrams .diagram { break-before: page; break-inside: avoid; max-width: 100% !important; overflow: visible !important; }
-    #pane-diagrams .diagram:first-of-type { break-before: auto; }
+    #pane-diagrams .diagram { break-inside: avoid; max-width: 100% !important; overflow: visible !important; }
+    /* Only a diagram that follows another one starts a fresh page. A break before the first would
+       print a blank first page in WebKit (the app's engine on macOS), which honours a forced break
+       at the start of the document where Chromium drops it. (:first-of-type never matched: the
+       hidden .dg-tabs div comes first among the diagrams' siblings.) */
+    #pane-diagrams .diagram ~ .diagram { break-before: page; }
     .diagram .mermaid-box { max-width: 100% !important; overflow: visible !important; text-align: center; }
     .diagram .mermaid-box svg { width: auto !important; height: auto !important; max-width: 100% !important; max-height: 225mm !important; margin: 0 auto; }
     /* The Questions appendix: each question linked to/from its place in the report. */

@@ -110,6 +110,17 @@ const linkOk = await page.evaluate(() => {
 })
 ok(linkOk === 'ok', `question links broken: ${linkOk}`)
 
+// No wasted first page: the first printed diagram must not force a page break before itself
+// (only diagrams after another one start a fresh page). Chromium drops a forced break at the very
+// start of the document, which hid this; WebKit — the desktop app's print engine on macOS —
+// honours it and printed a blank first page. The old `:first-of-type` exemption never matched:
+// the hidden .dg-tabs div comes first among the diagrams' siblings.
+const breaks = await page.evaluate(() => [...document.querySelectorAll('#pane-diagrams .diagram')]
+  .filter((d) => getComputedStyle(d).display !== 'none').map((d) => getComputedStyle(d).breakBefore))
+ok(breaks.length >= 2, `need at least two printed diagrams to check the breaks (got ${breaks.length})`)
+ok(breaks[0] !== 'page', `the first printed diagram must not force a page break before it (got ${breaks[0]}) — WebKit prints a blank first page`)
+ok(breaks.slice(1).every((b) => b === 'page'), `every later diagram starts on a fresh page (got ${breaks.join(', ')})`)
+
 // Interactive chrome drops in print.
 for (const sel of ['#tabs', '.rightcol', '.footstrip', '.askpanel', '#title', '.kicker']) {
   const d = await disp(sel)
