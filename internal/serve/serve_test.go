@@ -88,6 +88,21 @@ func startServer(t *testing.T, rules []map[string]any, git bool, tweak func(*Opt
 	}
 	t.Cleanup(func() { ln.Close() })
 	go s.ServeListener(ln, true)
+	// ServeListener runs the startup sweep before it accepts a connection: wait for the first
+	// answer, or a test that makes worktrees races that sweep (TestSweepReclaimsOnlyOurWorktrees
+	// failed 4 runs in 200 so, and in CI). In the real server nothing runs before startup ends.
+	ready := false
+	for i := 0; i < 200 && !ready; i++ {
+		if res, err := http.Get("http://" + ln.Addr().String() + "/"); err == nil {
+			res.Body.Close()
+			ready = true
+		} else {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	if !ready {
+		t.Fatal("the test server never answered")
+	}
 	return &testServer{t: t, s: s, base: "http://" + ln.Addr().String(), work: work, repo: repo, out: out, token: s.Token()}
 }
 
