@@ -23,6 +23,7 @@ on:
         default: true
   push:
     tags: ['app-v*']
+    branches: [fix/desktop-build]   # TEMPORARY: build (no release) while the installers are fixed
 
 jobs:
   # Decide the version + tag once, so every build job stamps the same number and the
