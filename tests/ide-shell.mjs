@@ -148,7 +148,11 @@ const pane = async (p, id) => { await p.locator(`#tabs .tab[data-pane="${id}"]`)
     const tb = document.getElementById('titlebar').getBoundingClientRect(), sb = document.getElementById('sidebar').getBoundingClientRect()
     const labels = [...document.querySelectorAll('#sidebar .tab .tl')].filter(l => l.getClientRects().length && l.getBoundingClientRect().width > 10).length
     const h1 = document.getElementById('title').getBoundingClientRect()
-    return { row: sb.top >= tb.bottom - 1 && sb.width >= innerWidth - 2, labels, wrapLeft: document.querySelector('.wrap').getBoundingClientRect().left, titleOneLine: h1.height < 26 }
+    // Full width = the page's width, not innerWidth: html reserves a scrollbar gutter
+    // (scrollbar-gutter: stable), 0 px with macOS overlay scrollbars but ~10 px on Linux and
+    // Windows, and the row rightly stops at it. Comparing with innerWidth failed only in CI.
+    const page = document.documentElement.getBoundingClientRect().width
+    return { row: sb.top >= tb.bottom - 1 && sb.width >= page - 2 && sb.left <= 1, page, labels, wrapLeft: document.querySelector('.wrap').getBoundingClientRect().left, titleOneLine: h1.height < 26 }
   })
   check(g.row && g.wrapLeft < 30, `a narrow window turns the side bar into a row under the title bar (${JSON.stringify(g)})`)
   check(g.labels >= 7, `the row keeps its names (${g.labels})`)
