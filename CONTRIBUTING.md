@@ -74,14 +74,14 @@ tests/                       # the viewer's Playwright suites; `npm test` runs t
 app/                         # the desktop app (Wails v2) — see docs/desktop-app.md
 ```
 
-[`CLAUDE.md`](CLAUDE.md) describes each piece and the conventions the tests enforce;
+[`.claude/CLAUDE.md`](.claude/CLAUDE.md) describes each piece and the conventions the tests enforce;
 [`.claude/rules/gotchas.md`](.claude/rules/gotchas.md) lists the surprises that have
 cost real time in each area.
 
 ## Making the change
 
 1. Branch from `main`, named by intent: `feat/…`, `fix/…`, `chore/…`.
-2. Make it work, and keep it inside the conventions in [`CLAUDE.md`](CLAUDE.md) —
+2. Make it work, and keep it inside the conventions in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) —
    especially the design-system rules the tests enforce.
 3. `make check` must pass (go vet + go test with the golden files, contract validation,
    the version guard, and the Playwright suites). A deliberate output change refreshes the

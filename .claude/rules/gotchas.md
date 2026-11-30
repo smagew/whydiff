@@ -244,5 +244,14 @@ future agents (and you) read this before touching the area.
   (alishervertex); whydiff is smagew's. `git push` uses the smagew SSH key
   (correct), but `gh pr create` / release / repo-settings via `gh` would act as the
   wrong identity. Push the branch; open PRs and toggle repo settings as smagew.
+- **The project instructions live in `.claude/CLAUDE.md`, not the repo root.** The repo root is
+  the plugin, and `claude plugin validate --strict` (part of `make check`) warns about a root
+  CLAUDE.md, which plugins do not ship as context. Claude Code loads `.claude/CLAUDE.md` exactly
+  like a root one (checked: the same heading reaches a session either way). Don't move it back.
+- **Headless `claude -p` hangs under whatnow's `--watch` hook.** On a machine with whatnow's
+  hooks installed, the SessionStart/Stop `whatnow hook --watch` (asyncRewake) keeps a `-p` session
+  from finishing, so `whydiff run`, the app's analyze and `make eval` time out (900 s) without
+  writing anything — on any branch. To run them there, give claude a settings set without that
+  hook (`--setting-sources project,local --settings <copy without --watch>`, via `--claude-cmd`).
 - **Playwright needs Node 20+.** The default `node` on this machine is 17; run `npm test`
   with a newer one (`PATH=~/.nvm/versions/node/v22.11.0/bin:$PATH`).
