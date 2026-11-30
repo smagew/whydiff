@@ -28,7 +28,7 @@ export function whydiff () {
   ]) if (!existsSync(to) && existsSync(from)) copyFileSync(from, to)
   const key = createHash('sha1').update(root).digest('hex').slice(0, 10)
   const out = join(tmpdir(), `whydiff-test-${key}`, process.platform === 'win32' ? 'whydiff.exe' : 'whydiff')
-  execFileSync('go', ['build', '-o', out, './cmd/whydiff'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync('go', ['build', '-buildvcs=false', '-o', out, './cmd/whydiff'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
   return (bin = out)
 }
 
