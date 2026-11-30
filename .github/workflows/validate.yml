@@ -2,7 +2,7 @@ name: validate
 
 on:
   push:
-    branches: [main, fix/ci-macos-runner]   # TEMPORARY
+    branches: [main]
   pull_request:
 
 jobs:
